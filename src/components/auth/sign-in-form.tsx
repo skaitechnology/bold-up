@@ -15,6 +15,7 @@ import { GoogleButton } from "./google-button";
 export function SignInForm({ next, googleEnabled, initialError }: { next: string | null; googleEnabled: boolean; initialError: ErrorCode | "link" | null }) {
   const { t } = useI18n();
   const a = t.account.auth;
+  const side = t.common.authSide;
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signInAction, {});
   const formRef = useRef<HTMLFormElement>(null);
   const [magic, setMagic] = useState<AuthFormState>({});
@@ -34,14 +35,14 @@ export function SignInForm({ next, googleEnabled, initialError }: { next: string
   const error = state.error ?? (initialError && initialError !== "link" ? initialError : null);
   return (
     <div className="animate-fade-up">
-      <AuthSide title={a.sideTitleCustomer} text={a.sideTextCustomer} />
-      <h1 className="display text-[36px] text-ink md:text-[44px]">{a.loginTitle}</h1>
-      <p className="mt-3 text-[15.5px] text-muted">{a.loginText}</p>
+      <AuthSide eyebrow={side.athleteEyebrow} title={a.sideTitleCustomer} text={a.sideTextCustomer} points={[side.athlete1, side.athlete2, side.athlete3]} />
+      <h1 className="display text-[40px] text-ink md:text-[52px]">{a.loginTitle}</h1>
+      <p className="mt-4 text-[15.5px] leading-relaxed text-muted">{a.loginText}</p>
 
       {googleEnabled ? (
-        <div className="mt-8">
+        <div className="mt-9">
           <GoogleButton label={a.google} next={next} />
-          <div className="my-6 flex items-center gap-4 text-[12.5px] text-faint">
+          <div className="my-6 flex items-center gap-4 text-[12px] font-medium uppercase tracking-[0.14em] text-faint">
             <span className="h-px flex-1 bg-line" />
             {a.or}
             <span className="h-px flex-1 bg-line" />
@@ -49,7 +50,7 @@ export function SignInForm({ next, googleEnabled, initialError }: { next: string
         </div>
       ) : null}
 
-      <form ref={formRef} action={formAction} className={googleEnabled ? "space-y-4" : "mt-8 space-y-4"} noValidate>
+      <form ref={formRef} action={formAction} className={googleEnabled ? "space-y-4" : "mt-9 space-y-4"} noValidate>
         {next ? <input type="hidden" name="next" value={next} /> : null}
         <Field label={a.email}>
           <Input name="email" type="email" autoComplete="email" inputMode="email" autoCapitalize="none" required defaultValue={state.values?.email} placeholder={a.emailPlaceholder} autoFocus />
@@ -59,31 +60,31 @@ export function SignInForm({ next, googleEnabled, initialError }: { next: string
         </Field>
         {initialError === "link" && !state.error ? <Notice tone="warn">{a.linkExpired}</Notice> : null}
         {error ? <Notice tone="danger">{t.common.errors[error]}</Notice> : null}
-        <Button type="submit" size="lg" block loading={pending} iconRight={ArrowRight} data-testid="login-submit">
+        <Button type="submit" size="lg" block loading={pending} iconRight={ArrowRight} className="!mt-6" data-testid="login-submit">
           {a.login}
         </Button>
       </form>
 
-      <div className="mt-5 flex flex-col gap-3 text-[14px]">
+      <div className="mt-6 flex flex-col gap-3 text-[14px]">
         <button
           type="button"
           onClick={sendMagicLink}
           disabled={sendingMagic}
-          className="inline-flex items-center gap-2 self-start font-medium text-ink underline underline-offset-4 disabled:opacity-50"
+          className="press inline-flex min-h-9 items-center gap-2 self-start font-semibold text-ink underline decoration-line2 underline-offset-[5px] transition-colors hover:decoration-volt disabled:opacity-50"
         >
-          <Mail size={15} aria-hidden />
+          <Mail size={15} aria-hidden className="text-muted" />
           {a.magicLink}
         </button>
         {magic.notice === "magic_sent" ? <Notice tone="success">{a.magicSent}</Notice> : null}
         {magic.error ? <Notice tone="warn">{magic.error === "invalid_input" ? a.magicNeedEmail : t.common.errors[magic.error]}</Notice> : null}
-        <Link href="/mot-de-passe-oublie" className="self-start text-muted underline underline-offset-4 hover:text-ink">
+        <Link href="/mot-de-passe-oublie" className="inline-flex min-h-9 items-center self-start text-muted underline decoration-line2 underline-offset-[5px] transition-colors hover:text-ink">
           {a.forgot}
         </Link>
       </div>
 
-      <p className="mt-8 text-[14px] text-muted">
+      <p className="mt-8 border-t border-line pt-6 text-[14px] text-muted">
         {a.noAccount}{" "}
-        <Link href={next ? `/inscription?next=${encodeURIComponent(next)}` : "/inscription"} className="font-semibold text-ink underline underline-offset-4">
+        <Link href={next ? `/inscription?next=${encodeURIComponent(next)}` : "/inscription"} className="font-semibold text-ink underline decoration-volt underline-offset-[5px]">
           {t.common.nav.signup}
         </Link>
       </p>

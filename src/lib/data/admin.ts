@@ -4,6 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 
 // Read side of the back office. All queries run with the admin's session: the database
 // only returns these rows to users whose role is 'admin'.
+// A coach's personal columns (photo, what they can hide, prices) are read through
+// `coach_profiles_private` / `coach_services_private`, which give an administrator the
+// real values of every coach: the tables no longer hand those columns to the API roles.
 
 export async function getAdminStats() {
   const supabase = await createClient();
@@ -27,7 +30,7 @@ const COACH_LIST =
 
 export async function listCoachesAdmin(filters: { q?: string; status?: string; sport?: string }) {
   const supabase = await createClient();
-  let query = supabase.from("coach_profiles").select(COACH_LIST).order("created_at", { ascending: false }).limit(200);
+  let query = supabase.from("coach_profiles_private").select(COACH_LIST).order("created_at", { ascending: false }).limit(200);
   if (filters.status) query = query.eq("verification_status", filters.status as VerificationStatus);
   const term = filters.q?.replace(/[%_,()]/g, " ").trim();
   if (term) query = query.or(`display_name.ilike.%${term}%,city.ilike.%${term}%`);
@@ -45,9 +48,9 @@ export async function listCoachesAdmin(filters: { q?: string; status?: string; s
 export async function getCoachAdmin(coachId: string) {
   const supabase = await createClient();
   const { data: coach, error } = await supabase
-    .from("coach_profiles")
+    .from("coach_profiles_private")
     .select(
-      "*, profiles!coach_profiles_id_fkey(email, full_name, created_at, is_suspended), coach_sports(sports(slug, name_fr, name_en, icon)), coach_services(id, name, duration_min, price_cents, is_active, sort_order), coach_qualifications(id, kind, title, issuer, year_obtained, status, created_at), availability_rules(weekday, start_time, end_time)",
+      "*, profiles!coach_profiles_id_fkey(email, full_name, created_at, is_suspended), coach_sports(sports(slug, name_fr, name_en, icon)), coach_services:coach_services_private(id, name, duration_min, price_cents, is_active, sort_order), coach_qualifications(id, kind, title, issuer, year_obtained, status, created_at), availability_rules(weekday, start_time, end_time)",
     )
     .eq("id", coachId)
     .maybeSingle();
@@ -79,7 +82,7 @@ export async function getCoachAdmin(coachId: string) {
 export async function listReviewQueue() {
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("coach_profiles")
+    .from("coach_profiles_private")
     .select("id, display_name, city, photo_path, submitted_at, is_demo")
     .eq("verification_status", "awaiting_review")
     .order("submitted_at", { ascending: true });

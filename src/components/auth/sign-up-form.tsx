@@ -4,9 +4,11 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { ArrowRight, Dumbbell, Search } from "lucide-react";
 import { useActionState, useState } from "react";
+import { ProMark } from "@/components/site/site-pro-mark";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/misc";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { signUpAction, type AuthFormState } from "@/lib/actions/auth";
 import { useI18n } from "@/lib/i18n/client";
 import { AuthSide } from "./auth-side";
@@ -15,54 +17,68 @@ import { GoogleButton } from "./google-button";
 type Role = "customer" | "coach";
 
 /**
- * Sign-up in three actions: pick "I'm a coach", fill three fields, submit.
- * Everything else about a coach profile is completed later from the dashboard.
+ * Sign-up in three actions: say who you are (athlete or coach), fill three fields, submit.
+ * Everything else about a coach profile is completed later, in BoldUP Pro.
  */
 export function SignUpForm({ initialRole, next, googleEnabled }: { initialRole: Role | null; next: string | null; googleEnabled: boolean }) {
   const { t } = useI18n();
   const a = t.account.auth;
+  const s = t.common.authSide;
+  const roles = t.common.roles;
   const [role, setRole] = useState<Role | null>(initialRole);
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signUpAction, {});
 
-  const side = role === "coach" ? <AuthSide title={a.sideTitleCoach} text={a.sideTextCoach} /> : <AuthSide title={a.sideTitleCustomer} text={a.sideTextCustomer} />;
+  const side =
+    role === "coach" ? (
+      <AuthSide eyebrow={s.coachEyebrow} title={a.sideTitleCoach} text={a.sideTextCoach} points={[s.coach1, s.coach2, s.coach3]} />
+    ) : (
+      <AuthSide eyebrow={s.athleteEyebrow} title={a.sideTitleCustomer} text={a.sideTextCustomer} points={[s.athlete1, s.athlete2, s.athlete3]} />
+    );
+  const loginLink = (
+    <p className="mt-8 border-t border-line pt-6 text-[14px] text-muted">
+      {a.haveAccount}{" "}
+      <Link href={next ? `/connexion?next=${encodeURIComponent(next)}` : "/connexion"} className="font-semibold text-ink underline decoration-volt underline-offset-[5px]">
+        {t.common.nav.login}
+      </Link>
+    </p>
+  );
 
   if (!role) {
-    const options: { role: Role; title: string; text: string; icon: typeof Search }[] = [
-      { role: "customer", title: a.roleCustomer, text: a.roleCustomerText, icon: Search },
-      { role: "coach", title: a.roleCoach, text: a.roleCoachText, icon: Dumbbell },
+    const options = [
+      { role: "customer" as const, label: roles.athlete, title: a.roleCustomer, text: a.roleCustomerText, icon: Search },
+      { role: "coach" as const, label: roles.coach, title: a.roleCoach, text: a.roleCoachText, icon: Dumbbell },
     ];
     return (
       <div className="animate-fade-up">
         {side}
-        <h1 className="display text-[36px] text-ink md:text-[44px]">{a.signupTitle}</h1>
-        <p className="mt-3 text-[15.5px] text-muted">{a.signupText}</p>
-        <p className="eyebrow mt-9 text-muted">{a.roleQuestion}</p>
-        <div className="mt-3 space-y-3">
+        <h1 className="display text-[40px] text-ink md:text-[52px]">{a.signupTitle}</h1>
+        <p className="mt-4 text-[15.5px] leading-relaxed text-muted">{a.signupText}</p>
+        <p className="eyebrow mt-10 text-faint">{a.roleQuestion}</p>
+        <div className="stagger mt-4 space-y-3">
           {options.map((option) => (
             <button
               key={option.role}
               type="button"
               onClick={() => setRole(option.role)}
               data-testid={`role-${option.role}`}
-              className="press group flex w-full items-center gap-4 rounded-[24px] border border-line2 bg-paper p-5 text-left hover:border-ink"
+              className="press group flex w-full items-center gap-4 rounded-[24px] border border-line2 bg-paper p-5 text-left transition-colors hover:border-volt hover:bg-sand focus-visible:!rounded-[24px]"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-sand text-ink group-hover:bg-ink group-hover:text-paper">
-                <option.icon size={21} aria-hidden />
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink transition-colors group-hover:bg-volt group-hover:text-black">
+                <option.icon size={20} strokeWidth={2} aria-hidden />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[17px] font-semibold tracking-tight text-ink">{option.title}</span>
-                <span className="mt-0.5 block text-[14px] leading-snug text-muted">{option.text}</span>
+                <span className="flex items-center gap-2.5">
+                  <span className="eyebrow text-volt">{option.label}</span>
+                  {option.role === "coach" ? <ProMark className="text-[12px]" /> : null}
+                </span>
+                <span className="mt-1.5 block font-display text-[19px] font-extrabold tracking-[-0.02em] text-ink">{option.title}</span>
+                <span className="mt-1 block text-[13.5px] leading-snug text-muted">{option.text}</span>
               </span>
-              <ArrowRight size={18} aria-hidden className="shrink-0 text-faint group-hover:text-ink" />
+              <ArrowRight size={18} aria-hidden className="shrink-0 text-faint transition-[color,translate] duration-200 group-hover:translate-x-1 group-hover:text-volt" />
             </button>
           ))}
         </div>
-        <p className="mt-8 text-[14px] text-muted">
-          {a.haveAccount}{" "}
-          <Link href={next ? `/connexion?next=${encodeURIComponent(next)}` : "/connexion"} className="font-semibold text-ink underline underline-offset-4">
-            {t.common.nav.login}
-          </Link>
-        </p>
+        {loginLink}
       </div>
     );
   }
@@ -71,27 +87,25 @@ export function SignUpForm({ initialRole, next, googleEnabled }: { initialRole: 
   return (
     <div className="animate-fade-up">
       {side}
-      <button
-        type="button"
-        onClick={() => setRole(null)}
-        className={clsx(
-          "press inline-flex h-8 items-center gap-2 rounded-full pl-1 pr-3 text-[12.5px] font-semibold",
-          coach ? "bg-gold-soft text-gold-ink ring-1 ring-inset ring-gold-line" : "bg-sand2 text-ink2",
-        )}
-      >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-paper">
-          {coach ? <Dumbbell size={13} aria-hidden /> : <Search size={13} aria-hidden />}
-        </span>
-        {coach ? a.roleCoach : a.roleCustomer}
-        <span className="font-normal underline underline-offset-2">{a.changeRole}</span>
-      </button>
-      <h1 className="display mt-5 text-[34px] text-ink md:text-[42px]">{coach ? a.coachSignupTitle : a.customerSignupTitle}</h1>
-      <p className="mt-3 text-[15.5px] leading-relaxed text-muted">{coach ? a.coachSignupText : a.customerSignupText}</p>
+      <SegmentedControl
+        label={a.roleQuestion}
+        value={role}
+        onChange={setRole}
+        size="sm"
+        tone="white"
+        options={[
+          { value: "customer", label: roles.athlete, testId: "role-switch-customer" },
+          { value: "coach", label: roles.coach, testId: "role-switch-coach" },
+        ]}
+        className="w-[220px]"
+      />
+      <h1 className="display mt-7 text-[38px] text-ink md:text-[48px]">{coach ? a.coachSignupTitle : a.customerSignupTitle}</h1>
+      <p className="mt-4 text-[15.5px] leading-relaxed text-muted">{coach ? a.coachSignupText : a.customerSignupText}</p>
 
       {googleEnabled ? (
         <div className="mt-8">
           <GoogleButton label={a.google} role={role} next={next} />
-          <div className="my-6 flex items-center gap-4 text-[12.5px] text-faint">
+          <div className="my-6 flex items-center gap-4 text-[12px] font-medium uppercase tracking-[0.14em] text-faint">
             <span className="h-px flex-1 bg-line" />
             {a.or}
             <span className="h-px flex-1 bg-line" />
@@ -112,28 +126,23 @@ export function SignUpForm({ initialRole, next, googleEnabled }: { initialRole: 
           <Input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={72} />
         </Field>
         {state.error ? <Notice tone="danger">{t.common.errors[state.error]}</Notice> : null}
-        <Button type="submit" size="lg" block loading={pending} iconRight={ArrowRight} data-testid="signup-submit">
+        <Button type="submit" size="lg" block loading={pending} iconRight={ArrowRight} className="!mt-6" data-testid="signup-submit">
           {coach ? a.createCoachAccount : a.createAccount}
         </Button>
       </form>
 
       <p className="mt-5 text-[12.5px] leading-relaxed text-faint">
         {a.consent}{" "}
-        <Link href="/conditions" className="underline underline-offset-2 hover:text-ink">
+        <Link href="/conditions" className="text-muted underline underline-offset-2 hover:text-ink">
           {a.consentTerms}
         </Link>{" "}
         {a.consentAnd}{" "}
-        <Link href="/confidentialite" className="underline underline-offset-2 hover:text-ink">
+        <Link href="/confidentialite" className="text-muted underline underline-offset-2 hover:text-ink">
           {a.consentPrivacy}
         </Link>
         .
       </p>
-      <p className="mt-6 text-[14px] text-muted">
-        {a.haveAccount}{" "}
-        <Link href={next ? `/connexion?next=${encodeURIComponent(next)}` : "/connexion"} className="font-semibold text-ink underline underline-offset-4">
-          {t.common.nav.login}
-        </Link>
-      </p>
+      {loginLink}
     </div>
   );
 }

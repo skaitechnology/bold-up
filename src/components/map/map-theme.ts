@@ -1,36 +1,37 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
 /**
- * BOLD UP's own look for the base map: soft lilac land, vivid water and parks, white
- * roads, lavender buildings. Applied at runtime on top of an OpenMapTiles style
+ * BoldUP's own look for the base map: black land, deeper black water, grey roads, parks
+ * with the faintest hint of volt. The map steps back so that the pins (volt for people
+ * and partners, grey for the rest) carry the colour. Applied at runtime on top of an OpenMapTiles style
  * (OpenFreeMap "liberty" by default), by source layer, so it survives style updates.
  * Colours here are map paint, read by WebGL: they cannot be CSS variables.
  */
 const C = {
-  land: "#f4f2fb",
-  residential: "#efecf9",
-  water: "#8fd3ff",
-  waterLabel: "#1b6fb0",
-  park: "#bfeeb8",
-  wood: "#a9e3a6",
-  grass: "#d2f4c9",
-  sand: "#fdf1cf",
-  pitch: "#a7e7b4",
-  school: "#fff0d2",
-  hospital: "#ffe3ec",
-  building: "#e0d8f7",
-  buildingEdge: "#cdc2f0",
-  building3d: "#d3c8f5",
-  road: "#ffffff",
-  roadCasing: "#dcd5ee",
-  major: "#ffe9a8",
-  majorCasing: "#f4c95d",
-  path: "#cfc6ea",
-  rail: "#c4bbdf",
-  boundary: "#b3a6e0",
-  label: "#3a3360",
-  labelMinor: "#6a6390",
-  halo: "#ffffff",
+  land: "#101010",
+  residential: "#131313",
+  water: "#050505",
+  waterLabel: "#6f6f6b",
+  park: "#141a0c",
+  wood: "#141a0c",
+  grass: "#12160d",
+  sand: "#161616",
+  pitch: "#1a2210",
+  school: "#151515",
+  hospital: "#151515",
+  building: "#1a1a1a",
+  buildingEdge: "#232323",
+  building3d: "#242424",
+  road: "#2b2b2b",
+  roadCasing: "#0a0a0a",
+  major: "#404040",
+  majorCasing: "#0a0a0a",
+  path: "#222222",
+  rail: "#262626",
+  boundary: "#3a3a3a",
+  label: "#d9d9d6",
+  labelMinor: "#8a8a85",
+  halo: "#000000",
 } as const;
 
 type AnyLayer = { id: string; type: string; "source-layer"?: string; paint?: Record<string, unknown> };
@@ -95,7 +96,10 @@ export function applyMapTheme(map: MapLibreMap) {
       else if (source === "transportation" || /shield/.test(id)) hide(id);
       else {
         const water = source === "water_name" || source === "waterway";
-        const minor = source === "transportation_name" || /other|village/.test(id);
+        const transit = source === "poi";
+        // stations keep their name as a quiet landmark, without the coloured pictogram
+        if (transit) paint(id, "icon-opacity", 0);
+        const minor = transit || source === "transportation_name" || /other|village/.test(id);
         paint(id, "text-color", water ? C.waterLabel : minor ? C.labelMinor : C.label);
         paint(id, "text-halo-color", C.halo);
         paint(id, "text-halo-width", 1.4);
@@ -105,4 +109,4 @@ export function applyMapTheme(map: MapLibreMap) {
 }
 
 /** Colours of the service-area disc drawn around a coach's town. */
-export const AREA_COLOR = "#6c3bff";
+export const AREA_COLOR = "#c2f53f";

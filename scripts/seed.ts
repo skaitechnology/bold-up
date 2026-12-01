@@ -120,6 +120,29 @@ type CoachSeed = {
   qualifications: { kind: string; title: string; issuer?: string; year?: number }[];
   hours: Record<number, Range[]>;
   status: "approved" | "awaiting_review";
+  /** BoldUP Pro (Noir / Volt): the richer profile, the coach's policy and plan. Fictional, like the rest. */
+  pro: {
+    birth: string;
+    palmares: string;
+    interventions: string;
+    /** Keys of COACH_SPECIALTIES / BALL_SPORTS / CONTACT_SPORTS, or the coach's own words. */
+    specialties: string[];
+    /** Codes of COACH_LANGUAGES, or the coach's own words. */
+    languages: string[];
+    travel: ("car" | "transit")[];
+    departments: string[];
+    company?: boolean;
+    monthly?: { price: number; sessions: number };
+    /** Athletes see « Prix sur demande ». */
+    pricesHidden?: boolean;
+    hidden?: string[];
+    notProvided?: string[];
+    policy: { hours: 12 | 24 | 48; pct: 50 | 100 };
+    plan: "starter" | "pro" | "premium";
+    socials?: { instagram?: string; tiktok?: string; youtube?: string };
+    /** SAP document: approved by the (demo) administrator, or still waiting for a review. */
+    sap?: "approved" | "awaiting_review";
+  };
 };
 
 const everyDay = (days: number[], ranges: Range[]) => Object.fromEntries(days.map((day) => [day, ranges]));
@@ -156,6 +179,21 @@ const COACHES: CoachSeed[] = [
     ],
     hours: { ...everyDay(WEEKDAYS, [["07:00", "10:00"], ["17:00", "21:00"]]), 6: [["09:00", "13:00"]] },
     status: "approved",
+    pro: {
+      birth: "1991-03-12",
+      palmares: "Champion départemental de boxe anglaise amateur (2016)\nFinaliste du tournoi régional d'Île-de-France (2017)\nCertification préparation physique des sports de combat",
+      interventions: "Ateliers boxe et gestion du stress en entreprise\nInitiations gratuites pour les associations de quartier de Créteil\nÉchauffement collectif d'une course solidaire locale",
+      specialties: ["physical_prep", "weight_loss", "back_in_shape", "contact_sports", "english_boxing", "kickboxing"],
+      languages: ["fr", "en"],
+      travel: ["car", "transit"],
+      departments: ["94", "75", "93"],
+      company: true,
+      monthly: { price: 180, sessions: 4 },
+      policy: { hours: 24, pct: 100 },
+      plan: "pro",
+      socials: { instagram: "alexandre.moreau.coach", youtube: "Alexandre Moreau Boxe" },
+      sap: "approved",
+    },
   },
   {
     key: "nadia",
@@ -179,6 +217,18 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "bpjeps", title: "BPJEPS Boxe", issuer: "CREPS Île-de-France", year: 2022 }],
     hours: { ...everyDay([1, 3, 5], [["12:00", "14:00"], ["18:00", "21:00"]]), 6: [["10:00", "13:00"]] },
     status: "approved",
+    pro: {
+      birth: "1995-09-02",
+      palmares: "Vice-championne régionale amateur de boxe anglaise (2019)",
+      interventions: "Stages découverte de la boxe pour les femmes\nInterventions en maison de quartier",
+      specialties: ["weight_loss", "back_in_shape", "contact_sports", "english_boxing"],
+      languages: ["fr", "ar"],
+      travel: ["transit"],
+      departments: ["94", "93"],
+      policy: { hours: 12, pct: 50 },
+      plan: "starter",
+      socials: { instagram: "nadia.boxe" },
+    },
   },
   {
     key: "sarah",
@@ -202,6 +252,21 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "other", title: "Certification professeur de yoga 500 h", issuer: "École de yoga", year: 2018 }],
     hours: { ...everyDay([1, 2, 3, 4, 5], [["08:00", "12:00"], ["18:00", "20:00"]]) },
     status: "approved",
+    pro: {
+      birth: "1988-06-21",
+      palmares: "Certification yoga prénatal et postnatal",
+      interventions: "Séances collectives en plein air sur les bords de Marne\nAteliers bien-être en entreprise",
+      specialties: ["postpartum", "seniors", "back_in_shape", "Yoga prénatal"],
+      languages: ["fr", "en", "pt"],
+      travel: ["transit"],
+      departments: ["94", "75"],
+      company: true,
+      monthly: { price: 160, sessions: 4 },
+      pricesHidden: true,
+      policy: { hours: 48, pct: 50 },
+      plan: "premium",
+      socials: { instagram: "sarah.yoga.marne", tiktok: "sarahyoga" },
+    },
   },
   {
     key: "thomas",
@@ -225,6 +290,18 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "staps", title: "Licence STAPS Entraînement sportif", issuer: "Université Paris-Est Créteil", year: 2020 }],
     hours: { ...everyDay([2, 4], [["06:30", "09:00"], ["18:00", "20:30"]]), 6: [["08:00", "12:00"]], 7: [["08:00", "11:00"]] },
     status: "approved",
+    pro: {
+      birth: "1993-11-05",
+      palmares: "Finisher de trois ultra-trails\nMeilleur temps personnel sur semi-marathon : 1 h 19",
+      interventions: "Meneur d'allure sur des courses locales\nConférences sur la prévention des blessures du coureur",
+      specialties: ["physical_prep", "nutrition", "mental_prep"],
+      languages: ["fr", "en"],
+      travel: ["car"],
+      departments: ["94", "75", "77"],
+      hidden: ["birth_date"],
+      policy: { hours: 24, pct: 50 },
+      plan: "pro",
+    },
   },
   {
     key: "ines",
@@ -248,6 +325,19 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "bpjeps", title: "BPJEPS Activités de la forme", issuer: "CREPS Île-de-France", year: 2017 }],
     hours: { ...everyDay([1, 2, 4, 5], [["09:00", "12:30"], ["14:00", "17:00"]]) },
     status: "approved",
+    pro: {
+      birth: "1986-02-14",
+      palmares: "",
+      interventions: "Ateliers posture et dos en entreprise",
+      specialties: ["postpartum", "rehab", "seniors", "back_in_shape"],
+      languages: ["fr", "ar"],
+      travel: ["car"],
+      departments: ["94"],
+      notProvided: ["palmares"],
+      policy: { hours: 24, pct: 100 },
+      plan: "starter",
+      sap: "awaiting_review",
+    },
   },
   {
     key: "mehdi",
@@ -271,6 +361,20 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "bpjeps", title: "BPJEPS Activités de la forme", issuer: "CREPS Île-de-France", year: 2021 }],
     hours: { ...everyDay(WEEKDAYS, [["06:30", "09:00"], ["12:00", "14:00"], ["18:00", "21:00"]]) },
     status: "approved",
+    pro: {
+      birth: "1994-07-30",
+      palmares: "Qualifié pour une finale régionale de cross-training par équipes (2023)",
+      interventions: "Séances collectives en extérieur le dimanche matin\nPréparation physique d'une équipe de futsal",
+      specialties: ["muscle_gain", "weight_loss", "physical_prep", "ball_sports", "futsal"],
+      languages: ["fr", "en", "wo"],
+      travel: ["car", "transit"],
+      departments: ["94", "91", "75"],
+      company: true,
+      monthly: { price: 170, sessions: 4 },
+      policy: { hours: 24, pct: 100 },
+      plan: "premium",
+      socials: { instagram: "mehdi.crosstraining", tiktok: "mehdicoach" },
+    },
   },
   {
     key: "lucas",
@@ -294,6 +398,18 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "dejeps", title: "DEJEPS Haltérophilie, musculation", issuer: "CREPS Île-de-France", year: 2017 }],
     hours: { ...everyDay([1, 2, 3, 4], [["10:00", "13:00"], ["16:00", "20:00"]]), 6: [["09:00", "12:00"]] },
     status: "approved",
+    pro: {
+      birth: "1987-12-09",
+      palmares: "Podium régional en force athlétique (2018)",
+      interventions: "Initiations à la musculation pour les lycéens",
+      specialties: ["muscle_gain", "physical_prep", "nutrition"],
+      languages: ["fr"],
+      travel: ["car"],
+      departments: ["94", "91"],
+      hidden: ["interventions"],
+      policy: { hours: 48, pct: 100 },
+      plan: "pro",
+    },
   },
   {
     key: "yanis",
@@ -314,6 +430,18 @@ const COACHES: CoachSeed[] = [
     qualifications: [{ kind: "bpjeps", title: "BPJEPS Sports de contact", issuer: "CREPS Île-de-France", year: 2025 }],
     hours: { ...everyDay([1, 3, 5], [["17:00", "21:00"]]), 6: [["10:00", "16:00"]] },
     status: "awaiting_review",
+    pro: {
+      birth: "1999-04-27",
+      palmares: "Champion départemental de kick-boxing junior (2017)",
+      interventions: "",
+      specialties: ["weight_loss", "contact_sports", "kickboxing", "muay_thai"],
+      languages: ["fr", "ar"],
+      travel: ["transit"],
+      departments: ["94", "93"],
+      notProvided: ["interventions"],
+      policy: { hours: 24, pct: 100 },
+      plan: "starter",
+    },
   },
 ];
 
@@ -424,9 +552,28 @@ async function seedCoach(coach: CoachSeed, password: string, adminId: string, sp
         levels: coach.levels,
         formats: coach.formats,
         training_school: coach.school ?? null,
-        instagram: coach.instagram ?? null,
+        instagram: coach.pro.socials?.instagram ?? coach.instagram ?? null,
         min_notice_hours: 12,
         is_demo: true,
+        // Noir / Volt: the richer profile. Hidden fields stay stored, the public profile leaves them out.
+        birth_date: coach.pro.birth,
+        palmares: coach.pro.palmares,
+        interventions: coach.pro.interventions,
+        specialties: coach.pro.specialties,
+        languages: coach.pro.languages,
+        travel_modes: coach.pro.travel,
+        departments: coach.pro.departments,
+        at_company: Boolean(coach.pro.company),
+        monthly_price_cents: coach.pro.monthly ? coach.pro.monthly.price * 100 : null,
+        monthly_sessions: coach.pro.monthly?.sessions ?? null,
+        prices_hidden: Boolean(coach.pro.pricesHidden),
+        hidden_fields: [...(coach.pro.hidden ?? []), ...(coach.pro.pricesHidden ? ["prices"] : [])],
+        not_provided: coach.pro.notProvided ?? [],
+        cancel_free_hours: coach.pro.policy.hours,
+        cancel_fee_pct: coach.pro.policy.pct,
+        socials: coach.pro.socials ?? {},
+        sap_declared: Boolean(coach.pro.sap),
+        plan: coach.pro.plan,
       })
       .eq("id", id),
     `profile ${coach.key}`,
@@ -490,11 +637,23 @@ async function seedCoach(coach: CoachSeed, password: string, adminId: string, sp
     ran_at: new Date().toISOString(),
     checks: ["file_exists", "not_empty", "size_ok", "type_allowed", "signature_matches", "metadata_present"].map((code) => ({ code, passed: true })),
   };
-  const documents = [
+  // The two required documents, then the optional ones of the BoldUP Pro onboarding. A document
+  // follows the coach's status unless it says otherwise: the SAP approval of the coach who is
+  // still waiting for a review shows what "declared, not yet validated" looks like (no public badge).
+  type SeedDocument = { type: string; title: string; file: string; expires: string | null; status?: "approved" | "awaiting_review" };
+  const documents: SeedDocument[] = [
     { type: "carte_pro", title: "Carte professionnelle d'educateur sportif", file: "carte-professionnelle-demo.pdf", expires: addDays(parisKey(new Date()), 900) },
-    { type: "insurance", title: "Attestation d'assurance RC professionnelle", file: "attestation-rc-pro-demo.pdf", expires: addDays(parisKey(new Date()), 240) },
+    { type: "insurance", title: "Attestation d'assurance RC professionnelle", file: "attestation-rc-pro-demo.pdf", expires: addDays(parisKey(new Date()), coach.key === "alexandre" ? 96 : 240) },
+    ...(coach.key === "alexandre" || coach.key === "sarah" || coach.key === "mehdi"
+      ? [
+          { type: "identity", title: "Piece d'identite", file: "piece-identite-demo.pdf", expires: addDays(parisKey(new Date()), 1500) },
+          { type: "diploma", title: "Diplome", file: "diplome-demo.pdf", expires: null },
+        ]
+      : []),
+    ...(coach.pro.sap ? [{ type: "sap", title: "Agrement Services a la Personne", file: "agrement-sap-demo.pdf", expires: null, status: coach.pro.sap }] : []),
   ];
   for (const document of documents) {
+    const documentApproved = (document.status ?? (approved ? "approved" : "awaiting_review")) === "approved";
     const pdf = demoPdf(document.title, coach.name);
     const storagePath = `${id}/${randomUUID()}.pdf`;
     await run(db.storage.from("coach-documents").upload(storagePath, pdf, { contentType: "application/pdf" }), "document upload");
@@ -508,12 +667,12 @@ async function seedCoach(coach: CoachSeed, password: string, adminId: string, sp
           file_name: document.file,
           mime_type: "application/pdf",
           size_bytes: pdf.length,
-          status: approved ? "approved" : "awaiting_review",
+          status: documentApproved ? "approved" : "awaiting_review",
           precheck: report,
           reference: "DEMO-0000",
           expires_on: document.expires,
-          reviewed_by: approved ? adminId : null,
-          reviewed_at: approved ? new Date().toISOString() : null,
+          reviewed_by: documentApproved ? adminId : null,
+          reviewed_at: documentApproved ? new Date().toISOString() : null,
           is_demo: true,
         })
         .select("id")
@@ -525,7 +684,7 @@ async function seedCoach(coach: CoachSeed, password: string, adminId: string, sp
       ["uploaded", "precheck_pending", "system"],
       ["precheck_pending", "precheck_completed", "system"],
       ["precheck_completed", "awaiting_review", "system"],
-      ...(approved ? ([["awaiting_review", "approved", "admin"]] as [string, string, "admin"][]) : []),
+      ...(documentApproved ? ([["awaiting_review", "approved", "admin"]] as [string, string, "admin"][]) : []),
     ];
     await run(
       db.from("verification_events").insert(
@@ -657,6 +816,11 @@ async function main() {
   );
   const julienId = await createUser("julien@boldup.test", passwords.pending, "Julien Mercier", "customer");
   await run(db.from("profiles").update({ city: "Maisons-Alfort", postal_code: "94700", favorite_sports: ["musculation"] }).eq("id", julienId), "julien profile");
+  // two more clients, so that the coach's history, revenue and client list are not a two-name story
+  const sofiaId = await createUser("sofia@boldup.test", passwords.pending, "Sofia Lambert", "customer");
+  await run(db.from("profiles").update({ city: "Saint-Maur-des-Fossés", postal_code: "94100", favorite_sports: ["boxe", "fitness"] }).eq("id", sofiaId), "sofia profile");
+  const hugoId = await createUser("hugo@boldup.test", passwords.pending, "Hugo Perrin", "customer");
+  await run(db.from("profiles").update({ city: "Créteil", postal_code: "94000", favorite_sports: ["preparation-physique"] }).eq("id", hugoId), "hugo profile");
 
   // --- bookings with Alexandre (times inside his opening hours, in Paris local time)
   const alexandre = coaches.get("alexandre")!;
@@ -700,6 +864,61 @@ async function main() {
     ]),
     "bookings",
   );
+  // --- six months of completed sessions with Alexandre, so « Mes revenus / stats » has a real
+  // history to compute from. Deterministic (no randomness): busier as the months go by, always
+  // inside his opening hours, never on a slot used above.
+  const historyClients = [camilleId, julienId, sofiaId, hugoId];
+  const historyServices = ["Boxe individuelle", "Renforcement musculaire", "Coaching personnalisé", "Boxe individuelle", "Séance découverte"];
+  const historyPlaces = ["gym", "home", "outdoor", "gym"];
+  const history: (ReturnType<typeof booking> & { created_at: string })[] = [];
+  for (let daysAgo = 1; daysAgo <= 182; daysAgo++) {
+    const key = addDays(today, -daysAgo);
+    const weekday = isoWeekday(key);
+    if (weekday === 7 || key === dayOn(-9, WEEKDAYS)) continue;
+    const draw = (daysAgo * 37) % 100;
+    const density = [64, 58, 50, 44, 38, 32, 28][Math.floor(daysAgo / 30)] ?? 28;
+    if (draw >= density) continue;
+    const slots = weekday === 6 ? ["09:00", "10:00", "11:00"] : ["07:00", "08:00", "18:00", "19:00"];
+    const past = (time: string, index: number) =>
+      history.push({
+        ...booking(historyClients[(daysAgo + index) % historyClients.length]!, historyServices[(daysAgo + index * 2) % historyServices.length]!, key, time, "completed", {
+          location_kind: historyPlaces[(daysAgo + index) % historyPlaces.length],
+        }),
+        created_at: parisInstant(addDays(key, -4), "12:00").toISOString(),
+        decided_at: parisInstant(addDays(key, -3), "09:00").toISOString(),
+      });
+    past(slots[daysAgo % slots.length]!, 0);
+    if (draw < density / 2 && weekday !== 6) past(daysAgo % 2 === 0 ? "20:00" : "17:00", 1);
+  }
+  await run(db.from("bookings").insert(history), "booking history");
+  console.log(`  ${history.length} completed sessions over six months (Alexandre)`);
+
+  // today for Alexandre, when it is a working day: one session done this morning, one tonight
+  if (WEEKDAYS.includes(isoWeekday(today))) {
+    await run(
+      db.from("bookings").insert([
+        booking(sofiaId, "Boxe individuelle", today, "08:00", parisInstant(today, "09:00") < new Date() ? "completed" : "accepted", { location_kind: "gym" }),
+        booking(hugoId, "Coaching personnalisé", today, "17:00", "accepted", { location_kind: "home" }),
+      ]),
+      "today sessions",
+    );
+  }
+
+  // hours Alexandre closed by hand (a break, a trip): no longer offered to athletes
+  await run(
+    db.from("availability_blocks").insert(
+      [
+        [dayOn(4, WEEKDAYS), "07:00"],
+        [dayOn(4, WEEKDAYS), "20:00"],
+        [dayOn(8, WEEKDAYS), "19:00"],
+      ].map(([key, time]) => {
+        const start = parisInstant(key!, time!);
+        return { coach_id: alexandre.id, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 3_600_000).toISOString(), reason: "Démo" };
+      }),
+    ),
+    "hour blocks",
+  );
+
   await run(
     db.from("notifications").insert([
       { user_id: alexandre.id, kind: "booking_requested", data: { customer: "Camille Reynaud", service: "Boxe individuelle" }, link: "/pro/demandes" },
@@ -758,8 +977,11 @@ async function main() {
     `| Administrator | BoldUP Admin | admin@boldup.test | ${passwords.admin} |`,
     `| Coach (awaiting validation) | Yanis Bellamy | yanis@boldup.test | ${passwords.pending} |`,
     "",
-    "The other demo coaches (nadia@, sarah@, thomas@, ines@, mehdi@, lucas@boldup.test) and the second",
-    "customer (julien@boldup.test) use the same password as Yanis.",
+    "The other demo coaches (nadia@, sarah@, thomas@, ines@, mehdi@, lucas@boldup.test) and the other",
+    "customers (julien@, sofia@, hugo@boldup.test) use the same password as Yanis.",
+    "",
+    "BoldUP Pro: Alexandre holds an approved SAP document (the public « Crédit d'impôt 50 % » badge),",
+    "Inès declared one that is still under review (no badge), Sarah hides her prices (« Prix sur demande »).",
     "",
     "Generated by `npm run db:seed`. This file is git-ignored: do not commit it.",
     "",

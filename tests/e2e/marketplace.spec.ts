@@ -5,7 +5,7 @@ import { demoPdf } from "../../scripts/lib/demo-pdf";
 import { SUPABASE_URL, anonClient, deleteUsersByEmail, demoPassword, root, serviceClient, signIn, signOut, userClient } from "./helpers";
 
 /**
- * The core story of BOLD UP, played end to end against the real database:
+ * The core story of BoldUP, played end to end against the real database:
  * a coach signs up, completes their profile, uploads documents, an admin approves them,
  * a customer discovers the coach and requests a session, the coach accepts, they chat.
  * Every step asserts persisted state, not just what the screen says.
@@ -48,7 +48,7 @@ test("journey 1 — a coach signs up in three actions and the account persists",
   await page.getByTestId("signup-submit").click(); // action 3
 
   await page.waitForURL("**/pro");
-  await expect(page.getByTestId("pro-greeting")).toHaveText("Bienvenue sur Bold Up, Léa.");
+  await expect(page.getByTestId("pro-greeting")).toHaveText("Bienvenue sur BoldUP, Léa.");
   await expect(page.getByTestId("status-card")).toHaveAttribute("data-status", "draft");
   await expect(page.getByTestId("completion-percent")).toContainText("0");
 
@@ -147,13 +147,15 @@ test("journey 3 — documents are stored privately, pre-checked, and reach the r
 
   for (const type of ["carte_pro", "insurance"]) {
     await page.getByTestId(`upload-${type}`).click();
-    await page.getByTestId("document-file").setInputFiles(pdfPath);
-    await page.getByTestId("document-submit").click();
+    // each document has its own upload sheet (the previous one may still be sliding away)
+    const sheet = page.getByTestId(`doc-type-${type}`);
+    await sheet.getByTestId("document-file").setInputFiles(pdfPath);
+    await sheet.getByTestId("document-submit").click();
     // the three visible states: received -> pre-check in progress -> done, awaiting validation
-    await expect(page.getByTestId("document-progress")).toHaveAttribute("data-stage", "done", { timeout: 30_000 });
-    await expect(page.getByTestId("document-progress")).toContainText("Pré-vérification terminée — en attente de validation");
-    await expect(page.getByTestId("document-progress")).toContainText("Pré-vérification IA simulée");
-    await page.getByTestId("document-close").click();
+    await expect(sheet.getByTestId("document-progress")).toHaveAttribute("data-stage", "done", { timeout: 30_000 });
+    await expect(sheet.getByTestId("document-progress")).toContainText("Pré-vérification terminée — en attente de validation");
+    await expect(sheet.getByTestId("document-progress")).toContainText("Pré-vérification IA simulée");
+    await sheet.getByTestId("document-close").click();
     await expect(page.locator(`[data-testid="doc-type-${type}"] [data-testid="document-row"]`)).toHaveAttribute("data-status", "awaiting_review");
   }
 
@@ -284,7 +286,7 @@ test("journey 5 — a visitor finds boxing coaches near Créteil on the list and
   await cards.filter({ hasText: coach.name }).click();
   await page.waitForURL(`**/coach/${state.slug}`);
   await expect(page.getByTestId("coach-name")).toHaveText(coach.name);
-  await expect(page.getByText("Profil vérifié par Bold Up")).toBeVisible();
+  await expect(page.getByText("Profil vérifié par BoldUP")).toBeVisible();
 });
 
 test("journey 6 — a new customer requests a session on a free slot", async ({ page }) => {
@@ -497,10 +499,11 @@ test("the interface is available in French and in English", async ({ page }) => 
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
   await page.getByRole("banner").getByRole("button", { name: "en", exact: true }).click();
-  await expect(page.locator("h1")).toHaveText("Find my COACH");
+  // by role: while the page swaps languages, the outgoing title is briefly still in the document, hidden
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Find my COACH");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.goto(`/coach/${state.slug}`);
-  await expect(page.getByText("Profile verified by Bold Up")).toBeVisible();
+  await expect(page.getByText("Profile verified by BoldUP")).toBeVisible();
   await expect(page.getByTestId("booking-panel").first()).toContainText("Request a session");
   await page.goto("/connexion");
   await expect(page.locator("h1")).toHaveText("Good to see you again");

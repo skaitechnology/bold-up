@@ -10,20 +10,22 @@ type StyleProps = { variant?: ButtonVariant; size?: ButtonSize; block?: boolean;
 
 export function buttonClass({ variant = "primary", size = "md", block, className }: StyleProps = {}) {
   return clsx(
-    "press inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold",
+    // focus-visible keeps the pill: the global focus rule would otherwise square the corners
+    "press inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold focus-visible:!rounded-full",
     "disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100",
     size === "sm" && "h-9 px-4 text-[13px]",
     size === "md" && "h-11 px-5 text-[14.5px]",
     size === "lg" && "h-[52px] px-7 text-[15.5px]",
-    variant === "primary" && "bg-ink text-paper hover:bg-ink3",
-    // the brand call to action: flame gradient, glows on hover
-    variant === "accent" && "bg-bold text-white shadow-glow hover:brightness-110 disabled:shadow-none",
-    variant === "volt" && "bg-volt text-volt-ink hover:brightness-95",
-    variant === "secondary" && "border border-line2 bg-paper text-ink hover:border-ink",
+    // volt is the action: one per screen where possible
+    variant === "primary" && "bg-volt text-black hover:brightness-110",
+    // the same action, lit: for the single most important call of a page
+    variant === "accent" && "bg-volt text-black shadow-glow hover:brightness-110 disabled:shadow-none",
+    variant === "volt" && "bg-volt text-black hover:brightness-110",
+    variant === "secondary" && "border border-line2 bg-transparent text-ink hover:border-faint hover:bg-sand",
     variant === "ghost" && "text-ink hover:bg-sand",
-    variant === "inverse" && "bg-paper text-ink hover:bg-sand",
+    variant === "inverse" && "bg-white text-black hover:bg-ink3",
     variant === "outline-inverse" && "border border-white/30 text-white hover:bg-white/10",
-    variant === "danger" && "border border-danger/30 bg-paper text-danger hover:bg-danger-soft",
+    variant === "danger" && "border border-danger/40 bg-transparent text-danger hover:bg-danger-soft",
     block && "w-full",
     className,
   );

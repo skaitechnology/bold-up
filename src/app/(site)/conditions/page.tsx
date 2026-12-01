@@ -11,7 +11,7 @@ const FR: LegalSection[] = [
   {
     title: "Le service",
     paragraphs: [
-      "Bold Up met en relation des coachs sportifs indépendants et des personnes qui souhaitent s'entraîner. Bold Up n'est ni l'employeur des coachs ni partie au contrat conclu entre un coach et son client : chaque coach exerce sous sa propre responsabilité.",
+      "BoldUP met en relation des coachs sportifs indépendants et des personnes qui souhaitent s'entraîner. BoldUP n'est ni l'employeur des coachs ni partie au contrat conclu entre un coach et son client : chaque coach exerce sous sa propre responsabilité.",
     ],
   },
   {
@@ -34,14 +34,14 @@ const FR: LegalSection[] = [
     items: [
       "Une demande de séance n'est confirmée qu'après acceptation par le coach.",
       "Les tarifs affichés sont fixés par le coach et donnés à titre indicatif.",
-      "Aucun paiement n'est encaissé par Bold Up dans cette version : le règlement se fait directement entre le client et le coach.",
+      "Aucun paiement n'est encaissé par BoldUP dans cette version : le règlement se fait directement entre le client et le coach.",
       "Chacun peut annuler une séance avant son début ; merci de prévenir le plus tôt possible.",
     ],
   },
   {
     title: "Salles et lieux",
     paragraphs: [
-      "Certaines fiches de salles sont créées à partir de données publiques (OpenStreetMap) et portent la mention « Fiche publique ». Elles n'impliquent aucun partenariat avec Bold Up. Seules les fiches marquées « Partenaire Bold Up » correspondent à un accord avec le lieu. Un gérant peut demander la mise à jour ou le retrait de sa fiche.",
+      "Certaines fiches de salles sont créées à partir de données publiques (OpenStreetMap) et portent la mention « Fiche publique ». Elles n'impliquent aucun partenariat avec BoldUP. Seules les fiches marquées « Partenaire BoldUP » correspondent à un accord avec le lieu. Un gérant peut demander la mise à jour ou le retrait de sa fiche.",
     ],
   },
   {
@@ -68,7 +68,7 @@ const EN: LegalSection[] = [
   {
     title: "The service",
     paragraphs: [
-      "Bold Up connects independent sports coaches with people who want to train. Bold Up is neither the coaches' employer nor a party to the contract between a coach and their client: each coach works under their own responsibility.",
+      "BoldUP connects independent sports coaches with people who want to train. BoldUP is neither the coaches' employer nor a party to the contract between a coach and their client: each coach works under their own responsibility.",
     ],
   },
   {
@@ -91,14 +91,14 @@ const EN: LegalSection[] = [
     items: [
       "A session request is only confirmed once the coach accepts it.",
       "Prices shown are set by the coach and are indicative.",
-      "Bold Up collects no payment in this version: payment is made directly between the client and the coach.",
+      "BoldUP collects no payment in this version: payment is made directly between the client and the coach.",
       "Either side may cancel a session before it starts; please give as much notice as possible.",
     ],
   },
   {
     title: "Gyms and venues",
     paragraphs: [
-      "Some gym listings are created from public data (OpenStreetMap) and are labelled \"Public listing\". They imply no partnership with Bold Up. Only listings marked \"Bold Up partner\" reflect an agreement with the venue. A manager can ask for their listing to be updated or removed.",
+      "Some gym listings are created from public data (OpenStreetMap) and are labelled \"Public listing\". They imply no partnership with BoldUP. Only listings marked \"BoldUP partner\" reflect an agreement with the venue. A manager can ask for their listing to be updated or removed.",
     ],
   },
   {

@@ -4,6 +4,9 @@ import { dict } from "../define";
 export const calendar = dict(
   {
     views: { day: "Jour", week: "Semaine", month: "Mois" },
+    // a fourth tab next to the three views: it leaves the calendar for the activity screen
+    activity: "Activité",
+    activityHint: "Pas, calories et objectifs de la semaine",
     viewLabel: "Affichage du calendrier",
     today: "Aujourd'hui",
     backToToday: "Revenir à aujourd'hui",
@@ -26,6 +29,8 @@ export const calendar = dict(
       legend: "Jour avec des créneaux libres",
       chosen: "Créneau choisi",
       horizon: (days: number) => `Réservation possible jusqu'à ${days} jours à l'avance.`,
+      full: "Complet",
+      pick: "Choisissez un horaire",
     },
     sessions: {
       title: "Calendrier",
@@ -47,6 +52,8 @@ export const calendar = dict(
   },
   {
     views: { day: "Day", week: "Week", month: "Month" },
+    activity: "Activity",
+    activityHint: "Steps, calories and goals of the week",
     viewLabel: "Calendar view",
     today: "Today",
     backToToday: "Back to today",
@@ -69,6 +76,8 @@ export const calendar = dict(
       legend: "Day with free slots",
       chosen: "Chosen slot",
       horizon: (days: number) => `Sessions can be requested up to ${days} days ahead.`,
+      full: "Full",
+      pick: "Pick a time",
     },
     sessions: {
       title: "Calendar",

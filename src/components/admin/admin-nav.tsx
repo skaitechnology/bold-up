@@ -6,11 +6,15 @@ import { Building2, CalendarDays, LayoutDashboard, Settings, UserCheck, Users, t
 import { usePathname } from "next/navigation";
 import { useI18n } from "@/lib/i18n/client";
 
-/** Back-office navigation: a sidebar on desktop, a scrollable row of pills on phones. */
+/**
+ * Back-office navigation: a sidebar on desktop, a scrollable row of pills on phones.
+ * The current section is white with a volt mark; the count of files waiting is the one volt badge.
+ */
 export function AdminNav({ pending, orientation }: { pending: number; orientation: "vertical" | "horizontal" }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const nav = t.admin.nav;
+  const vertical = orientation === "vertical";
   const items: { href: string; label: string; icon: LucideIcon; badge?: number; exact?: boolean }[] = [
     { href: "/admin", label: nav.dashboard, icon: LayoutDashboard, exact: true },
     { href: "/admin/coachs", label: nav.coaches, icon: UserCheck, badge: pending },
@@ -20,7 +24,7 @@ export function AdminNav({ pending, orientation }: { pending: number; orientatio
     { href: "/admin/reglages", label: nav.settings, icon: Settings },
   ];
   return (
-    <nav className={orientation === "vertical" ? "space-y-1" : "no-scrollbar flex gap-2 overflow-x-auto px-4 py-2.5"}>
+    <nav aria-label={t.common.nav.admin} className={vertical ? "space-y-1" : "no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 pt-0.5"}>
       {items.map((item) => {
         const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
@@ -29,22 +33,21 @@ export function AdminNav({ pending, orientation }: { pending: number; orientatio
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={clsx(
-              "press flex shrink-0 items-center gap-2.5 font-medium",
-              orientation === "vertical" ? "h-11 rounded-2xl px-3.5 text-[14.5px]" : "h-10 rounded-full border px-4 text-[13.5px]",
-              orientation === "vertical"
+              "press relative flex shrink-0 items-center gap-3 font-medium transition-colors",
+              vertical ? "h-11 rounded-2xl px-3.5 text-[14.5px] focus-visible:!rounded-2xl" : "h-9 rounded-full border px-3.5 text-[13px] focus-visible:!rounded-full",
+              vertical
                 ? active
-                  ? "bg-white text-ink"
-                  : "text-white/70 hover:bg-white/10 hover:text-white"
+                  ? "bg-sand font-semibold text-ink"
+                  : "text-muted hover:bg-paper hover:text-ink"
                 : active
-                  ? "border-ink bg-ink text-paper"
-                  : "border-line2 bg-paper text-ink2",
+                  ? "border-ink3 bg-white font-semibold text-black"
+                  : "border-line2 text-ink2",
             )}
           >
-            <item.icon size={orientation === "vertical" ? 18 : 15} aria-hidden />
+            {vertical && active ? <span aria-hidden className="absolute -left-4 bottom-2.5 top-2.5 w-[3px] rounded-r-full bg-volt" /> : null}
+            <item.icon size={vertical ? 18 : 15} strokeWidth={active ? 2.2 : 1.9} aria-hidden className={vertical && active ? "text-volt" : undefined} />
             <span className="flex-1">{item.label}</span>
-            {item.badge ? (
-              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-ink">{item.badge}</span>
-            ) : null}
+            {item.badge ? <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-volt px-1.5 text-[11px] font-bold text-black">{item.badge}</span> : null}
           </Link>
         );
       })}

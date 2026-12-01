@@ -1,21 +1,27 @@
 "use client";
 
-import { RotateCcw, TriangleAlert } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { RotateCcw } from "lucide-react";
+import { LogoMark } from "@/components/brand/logo";
+import { Button, buttonClass } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n/client";
 
 export default function ErrorPage({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const { t } = useI18n();
   return (
-    <main className="flex min-h-[70dvh] flex-col items-center justify-center px-6 text-center">
-      <span className="flex h-16 w-16 items-center justify-center rounded-full bg-danger-soft text-danger">
-        <TriangleAlert size={26} aria-hidden />
-      </span>
-      <h1 className="display mt-6 text-[30px] text-ink md:text-[38px]">{t.common.errorPage.title}</h1>
-      <p className="mt-3 max-w-sm text-[15px] text-muted">{t.common.errorPage.text}</p>
-      <Button onClick={reset} icon={RotateCcw} size="lg" className="mt-8">
-        {t.common.actions.retry}
-      </Button>
+    <main className="bg-night flex min-h-[80dvh] flex-col items-center justify-center px-6 py-16 text-center">
+      <LogoMark size={56} />
+      <p className="eyebrow mt-10 text-danger">{t.common.errorPage.eyebrow}</p>
+      <h1 className="display mt-4 max-w-[16ch] text-[38px] text-ink md:text-[56px]">{t.common.errorPage.title}</h1>
+      <p className="mt-5 max-w-sm text-[15.5px] leading-relaxed text-muted">{t.common.errorPage.text}</p>
+      <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+        <Button onClick={reset} icon={RotateCcw} size="lg">
+          {t.common.actions.retry}
+        </Button>
+        <Link href="/" className={buttonClass({ variant: "secondary", size: "lg" })}>
+          {t.common.notFound.cta}
+        </Link>
+      </div>
     </main>
   );
 }

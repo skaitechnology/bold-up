@@ -1,24 +1,62 @@
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, BadgeCheck, FileCheck2, Map as MapIcon, ShieldCheck, UserRoundCheck } from "lucide-react";
-import { EventIcon, PlaceIcon } from "@/components/brand/kind-icon";
-import { SportIcon } from "@/components/brand/sport-icon";
+import { clsx } from "clsx";
+import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
+import { LogoMark } from "@/components/brand/logo";
 import { CoachCard } from "@/components/coach/coach-card";
 import { HomeEvents } from "@/components/events/home-events";
-import { HomeFinder } from "@/components/site/home-finder";
-import { HomeMap } from "@/components/site/home-map";
+import { HomeDay } from "@/components/site/home-day";
+import { HomeFinder, type FinderSport } from "@/components/site/home-finder";
+import { HomeMapTeaser } from "@/components/site/home-map-teaser";
+import { HomePlaces, type HomePlace, type HomePlaceGroup } from "@/components/site/home-places";
 import { SiteFooter } from "@/components/site/site-footer";
-import { ButtonLink } from "@/components/ui/button";
+import { ButtonLink, buttonClass } from "@/components/ui/button";
 import { getSessionUser } from "@/lib/auth/session";
+import { weekdayOf } from "@/lib/calendar";
 import { getFavoriteCoachIds, listPublicCoaches, listSports } from "@/lib/data/coaches";
 import { listPublicEvents } from "@/lib/data/events";
 import { listPublicVenues } from "@/lib/data/venues";
-import { GYM_CATEGORIES } from "@/lib/domain";
+import { demoToday, demoWeather } from "@/lib/demo/activity";
 import { mapHref } from "@/lib/explore";
-import { parisDateKey } from "@/lib/format";
-import { localizedName } from "@/lib/i18n";
+import { formatDateKey, parisDateKey } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { searchCoaches, searchEvents, searchVenues } from "@/lib/search";
-import { buildSearchUrl, DEFAULT_SEARCH_PLACE } from "@/lib/search-params";
+import { searchCoaches, searchEvents, searchVenues, type VenueCard } from "@/lib/search";
+import { DEFAULT_SEARCH_PLACE } from "@/lib/search-params";
+
+/** How far around the default town the home page looks for places. */
+const NEARBY_KM = 15;
+/** Rows shown per kind of place (the featured partner comes on top of them). */
+const PLACE_ROWS = 6;
+/** Partners leading « Tout »: first, but not to the point of hiding every other place. */
+const LEADING_PARTNERS = 3;
+
+// `partnerOffer` and `brandInitials` reach the card type with the map work; until then they are simply absent.
+type VenueExtras = { partnerOffer?: string | null; brandInitials?: string | null };
+
+function toHomePlace(venue: VenueCard): HomePlace {
+  const extras = venue as VenueCard & VenueExtras;
+  return {
+    id: venue.id,
+    slug: venue.slug,
+    name: venue.name,
+    category: venue.category,
+    city: venue.city,
+    distanceKm: venue.distanceKm,
+    partner: venue.partner === true,
+    offer: extras.partnerOffer?.trim() || null,
+    monogram: extras.brandInitials?.trim() || null,
+    isDemo: venue.isDemo,
+    photoPath: venue.photoPath,
+  };
+}
+
+/** One of each kind in turn, nearest first: « Tout » must not be six gyms in a row. */
+function interleave<T>(lists: T[][], limit: number): T[] {
+  const out: T[] = [];
+  for (let index = 0; out.length < limit && lists.some((list) => index < list.length); index += 1) {
+    for (const list of lists) if (index < list.length && out.length < limit) out.push(list[index]!);
+  }
+  return out;
+}
 
 export default async function HomePage() {
   const [{ t, locale }, user, sports, allCoaches, allVenues, allEvents] = await Promise.all([
@@ -29,249 +67,221 @@ export default async function HomePage() {
     listPublicVenues(),
     listPublicEvents(),
   ]);
-  const h = t.site.home;
-  const x = t.explore.home;
+  const a = t.athlete.home;
   const nav = t.common.nav;
   const place = DEFAULT_SEARCH_PLACE;
+  const todayKey = parisDateKey(new Date());
+
   const coaches = searchCoaches(allCoaches, { center: place });
-  const gyms = searchVenues(allVenues, { center: place, radiusKm: 10, categories: GYM_CATEGORIES });
-  const clubs = searchVenues(allVenues, { center: place, categories: ["club"] });
-  const spots = searchVenues(allVenues, { center: place, categories: ["street_workout"] });
-  const events = searchEvents(allEvents, { center: place, today: parisDateKey(new Date()) });
+  const events = searchEvents(allEvents, { center: place, today: todayKey });
   const favorites = user ? await getFavoriteCoachIds(user.id) : [];
   const coachHref = user?.role === "coach" ? "/pro" : user ? "/devenir-coach" : "/inscription?role=coach";
-  const finderSports = sports.map(({ id, slug, name_fr, name_en, icon }) => ({ id, slug, name_fr, name_en, icon }));
-  const coachCount = (slug: string) => allCoaches.filter((coach) => coach.sports.some((sport) => sport.slug === slug)).length;
+  const finderSports: FinderSport[] = sports.map((sport) => ({
+    id: sport.id,
+    slug: sport.slug,
+    name_fr: sport.name_fr,
+    name_en: sport.name_en,
+    icon: sport.icon,
+    group_key: (sport as { group_key?: string | null }).group_key ?? null,
+  }));
 
-  // what the map holds, as quick links under the search and as its legend
+  // local recommendations: partners first (searchVenues sorts them so), then the nearest
+  const nearby = searchVenues(allVenues, { center: place, radiusKm: NEARBY_KM });
+  const byKind = {
+    gyms: nearby.filter((venue) => venue.category !== "club" && venue.category !== "street_workout" && venue.category !== "shop"),
+    clubs: nearby.filter((venue) => venue.category === "club"),
+    spots: nearby.filter((venue) => venue.category === "street_workout"),
+    shops: nearby.filter((venue) => venue.category === "shop"),
+  };
+  const partners = nearby.filter((venue) => venue.partner);
+  const leading = partners.slice(0, LEADING_PARTNERS);
+  const mixed = [...leading, ...interleave([byKind.gyms, byKind.clubs, byKind.spots, byKind.shops].map((list) => list.filter((venue) => !venue.partner)), PLACE_ROWS + 1 - leading.length)];
+  const group = (key: HomePlaceGroup["key"], list: VenueCard[], href: string, shown: VenueCard[] = list): HomePlaceGroup => ({
+    key,
+    count: list.length,
+    items: shown.slice(0, PLACE_ROWS + 1).map(toHomePlace),
+    href,
+  });
+  const placeGroups = [
+    group("all", nearby, "/carte", mixed),
+    group("partners", partners, mapHref({ partners: true })),
+    group("gyms", byKind.gyms, "/salles"),
+    group("clubs", byKind.clubs, "/clubs"),
+    group("spots", byKind.spots, "/street-workout"),
+    group("shops", byKind.shops, mapHref({ layer: "shops" })),
+  ];
+
+  // what the map holds: its legend, and as many ways into it
   const layers = [
-    { key: "coaches" as const, tone: "coach", label: nav.coaches, count: coaches.length, href: "/coachs" },
-    { key: "clubs" as const, tone: "club", label: nav.clubs, count: clubs.length, href: "/clubs" },
-    { key: "spots" as const, tone: "street_workout", label: nav.streetWorkout, count: spots.length, href: "/street-workout" },
-    { key: "events" as const, tone: "event", label: nav.events, count: events.length, href: "/evenements" },
+    { key: "coaches" as const, label: nav.coaches, count: coaches.length },
+    { key: "venues" as const, label: nav.venues, count: byKind.gyms.length },
+    { key: "clubs" as const, label: nav.clubs, count: byKind.clubs.length },
+    { key: "spots" as const, label: nav.streetWorkout, count: byKind.spots.length },
+    { key: "shops" as const, label: a.places.tabs.shops, count: byKind.shops.length },
+    { key: "events" as const, label: nav.events, count: events.length },
   ];
 
   return (
     <>
-      {/* ------------------------------------------------------------ hero: Trouver mon COACH */}
-      <section className="on-dark bg-night relative isolate overflow-hidden text-paper">
-        <img src="/demo/hero.jpg" alt="" className="absolute inset-0 -z-10 h-full w-full object-cover opacity-25 mix-blend-luminosity" fetchPriority="high" />
-        <div aria-hidden className="absolute inset-x-0 bottom-0 -z-10 h-40 bg-gradient-to-t from-ink to-transparent" />
-        <div aria-hidden className="animate-float bg-vivid absolute -right-24 -top-24 -z-10 h-80 w-80 rounded-full opacity-30 blur-3xl" />
-        <div className="mx-auto max-w-[1320px] px-4 pb-10 pt-10 md:px-8 md:pb-16 md:pt-20">
-          <p className="animate-fade-up inline-flex items-center gap-2 rounded-full bg-white/10 px-3.5 py-1.5 text-[12px] font-semibold uppercase tracking-[0.12em] ring-1 ring-white/15">
-            <span aria-hidden className="h-2 w-2 rounded-full bg-volt" />
-            {x.eyebrow}
-          </p>
-          <div className="animate-fade-up mt-6" style={{ animationDelay: "60ms" }}>
-            <HomeFinder sports={finderSports} />
+      {/* ------------------------------------------------------------ the day, and the one question */}
+      <section className="relative isolate overflow-hidden">
+        <img src="/demo/gym.jpg" alt="" fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-[70%_30%] opacity-[0.32] grayscale" />
+        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/70 via-black/55 to-black" />
+        <div className="mx-auto max-w-[1320px] px-6 pb-12 pt-6 md:px-8 md:pb-20 md:pt-12 lg:pt-16">
+          <div className="animate-fade-up lg:hidden">
+            <HomeDay compact day={demoToday(todayKey)} weather={demoWeather(todayKey)} dateLabel={formatDateKey(todayKey, locale, "short")} />
           </div>
-          <p className="animate-fade-up mt-6 max-w-2xl text-[16px] leading-relaxed text-white/75 md:text-[18px]" style={{ animationDelay: "120ms" }}>
-            {x.subtitle}
-          </p>
-          <ul className="animate-fade-up no-scrollbar -mx-4 mt-6 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0" style={{ animationDelay: "180ms" }} aria-label={x.quick}>
-            <li className="shrink-0">
-              <Link href="/carte" className="press bg-bold inline-flex h-11 items-center gap-2 rounded-full px-4 text-[14px] font-semibold text-white shadow-glow">
-                <MapIcon size={16} aria-hidden />
-                {nav.map}
-              </Link>
-            </li>
-            {layers.map((layer) => (
-              <li key={layer.key} className="shrink-0">
-                <Link
-                  href={layer.href}
-                  data-tone={layer.tone}
-                  className="press inline-flex h-11 items-center gap-2 rounded-full bg-white/10 px-4 text-[14px] font-medium text-white ring-1 ring-white/15 hover:bg-white/15"
-                >
-                  <span aria-hidden className="tone-solid h-2.5 w-2.5 rounded-full" />
-                  {layer.label}
-                  <span className="tabular text-[12.5px] text-white/60">{layer.count}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="animate-fade-up mt-10 lg:mt-0" style={{ animationDelay: "80ms" }}>
+            <HomeFinder
+              sports={finderSports}
+              coaches={allCoaches}
+              todayWeekday={weekdayOf(todayKey)}
+              lead={`${a.lead} · ${t.explore.home.eyebrow}`}
+              aside={<HomeDay day={demoToday(todayKey)} weather={demoWeather(todayKey)} dateLabel={formatDateKey(todayKey, locale, "short")} />}
+            />
+          </div>
         </div>
       </section>
 
       {/* ------------------------------------------------------------ events, right under the search */}
       <HomeEvents events={events} t={t} locale={locale} />
 
-      {/* ------------------------------------------------------------ disciplines */}
-      <section className="bg-sand">
-        <div className="mx-auto max-w-[1320px] px-4 py-12 md:px-8 md:py-16">
-          <h2 className="display text-[30px] text-ink md:text-[42px]">{x.disciplinesTitle}</h2>
-          <p className="mt-3 max-w-xl text-[15.5px] leading-relaxed text-muted">{x.disciplinesText}</p>
-          <ul className="stagger mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {sports.map((sport) => (
-              <li key={sport.id}>
-                <Link
-                  href={buildSearchUrl({ sport: sport.slug })}
-                  data-tone={sport.slug}
-                  className="tone-cover hover-lift group relative flex h-[132px] flex-col justify-between overflow-hidden rounded-[24px] p-4"
-                >
-                  <span aria-hidden className="absolute -bottom-5 -right-4 opacity-20 transition-transform duration-500 ease-out-soft group-hover:-rotate-12 group-hover:scale-125">
-                    <SportIcon icon={sport.icon} size={104} />
-                  </span>
-                  <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white/20 backdrop-blur">
-                    <SportIcon icon={sport.icon} size={20} />
-                  </span>
-                  <span>
-                    <span className="display block text-[18px] leading-tight">{localizedName(sport, locale)}</span>
-                    <span className="mt-1 block text-[12.5px] font-medium opacity-80">{x.coachCount(coachCount(sport.slug))}</span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div>
+      {/* ------------------------------------------------------------ local recommendations, partners first */}
+      <section aria-labelledby="home-places-title" className="mx-auto max-w-[1320px] px-6 py-14 md:px-8 md:py-20" data-testid="home-places">
+        <p className="eyebrow text-muted">{a.places.eyebrow}</p>
+        <h2 id="home-places-title" className="display mt-3 text-[34px] text-ink md:text-[48px]">
+          {a.places.title}
+        </h2>
+        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">{a.places.text}</p>
+        <HomePlaces groups={placeGroups} />
       </section>
 
-      {/* ------------------------------------------------------------ coaches */}
-      <section className="mx-auto max-w-[1320px] px-4 py-14 md:px-8 md:py-20">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <h2 className="display text-[32px] text-ink md:text-[44px]">{h.nearTitle(place.name)}</h2>
-            <p className="mt-3 max-w-xl text-[15.5px] leading-relaxed text-muted">{h.nearText}</p>
+      {/* ------------------------------------------------------------ coaches nearby */}
+      <section aria-labelledby="home-coaches-title" className="border-t border-line">
+        <div className="mx-auto max-w-[1320px] px-6 py-14 md:px-8 md:py-20">
+          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div className="min-w-0">
+              <p className="eyebrow text-muted">{a.coaches.eyebrow}</p>
+              <h2 id="home-coaches-title" className="display mt-3 text-[34px] text-ink md:text-[48px]">
+                {a.coaches.title(place.name)}
+              </h2>
+              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">{a.coaches.text}</p>
+            </div>
+            {/* a wrapper decides the breakpoint: the button's own display class would win over `hidden` */}
+            <div className="hidden shrink-0 md:block">
+              <ButtonLink href="/coachs" variant="secondary" iconRight={ArrowRight}>
+                {a.coaches.seeAll}
+              </ButtonLink>
+            </div>
           </div>
-          <ButtonLink href="/coachs" variant="secondary" iconRight={ArrowRight}>
-            {h.seeAllCoaches}
-          </ButtonLink>
-        </div>
-        {coaches.length === 0 ? (
-          <p className="mt-10 rounded-[24px] bg-sand px-6 py-12 text-center text-[15px] text-muted">{h.emptyCoaches}</p>
-        ) : (
-          <div className="stagger mt-9 grid gap-x-5 gap-y-9 sm:grid-cols-2 lg:grid-cols-4">
-            {coaches.slice(0, 4).map((coach, index) => (
-              <CoachCard key={coach.id} coach={coach} t={t} locale={locale} favorite={favorites.includes(coach.id)} signedIn={Boolean(user)} eager={index < 2} />
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* ------------------------------------------------------------ the map */}
-      <section className="on-dark bg-night text-paper">
-        <div className="mx-auto grid max-w-[1320px] gap-8 px-4 py-14 md:px-8 md:py-20 lg:grid-cols-[0.78fr_1.22fr] lg:items-center lg:gap-14">
-          <div>
-            <p className="eyebrow text-volt">{x.mapEyebrow}</p>
-            <h2 className="display mt-4 text-[32px] md:text-[46px]">{x.mapTitle}</h2>
-            <p className="mt-4 max-w-md text-[15.5px] leading-relaxed text-white/70">{x.mapText}</p>
-            <ul className="mt-6 flex flex-wrap gap-2" aria-label={x.mapLegend}>
-              {[...layers, { key: "venues" as const, tone: "gym", label: nav.venues, count: gyms.length, href: "/salles" }].map((layer) => (
-                <li key={layer.key}>
-                  <Link
-                    href={mapHref({ layer: layer.key })}
-                    data-tone={layer.tone}
-                    className="press inline-flex h-9 items-center gap-2 rounded-full bg-white/8 px-3.5 text-[13px] font-medium ring-1 ring-white/15 hover:bg-white/15"
-                  >
-                    <span aria-hidden className="tone-solid h-2.5 w-2.5 rounded-full" />
-                    {layer.label}
-                  </Link>
+          {coaches.length === 0 ? (
+            <p className="mt-8 border-y border-line py-10 text-[15px] text-muted">{a.coaches.empty}</p>
+          ) : (
+            <ul className="no-scrollbar stagger -mx-6 mt-8 flex snap-x snap-mandatory scroll-px-6 gap-4 overflow-x-auto px-6 pb-2 md:mx-0 md:grid md:grid-cols-2 md:gap-x-5 md:gap-y-9 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-4">
+              {coaches.slice(0, 6).map((coach, index) => (
+                <li key={coach.id} className={clsx("w-[70vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none", index >= 4 && "md:hidden")}>
+                  <CoachCard coach={coach} t={t} locale={locale} favorite={favorites.includes(coach.id)} signedIn={Boolean(user)} eager={index < 2} />
                 </li>
               ))}
             </ul>
-            <ButtonLink href="/carte" size="lg" variant="accent" iconRight={ArrowUpRight} className="mt-8" data-testid="home-map-cta">
-              {x.mapCta}
+          )}
+          <ul className="mt-8 flex flex-wrap gap-x-7 gap-y-2 text-[13.5px] text-ink2">
+            {[a.coaches.checks.card, a.coaches.checks.insurance, a.coaches.checks.human].map((text) => (
+              <li key={text} className="flex items-center gap-2">
+                <Check size={15} aria-hidden className="text-volt" />
+                {text}
+              </li>
+            ))}
+          </ul>
+          <div className="mt-6 md:hidden">
+            <ButtonLink href="/coachs" variant="secondary" block iconRight={ArrowRight}>
+              {a.coaches.seeAll}
             </ButtonLink>
           </div>
-          <div className="bg-vivid rounded-[34px] p-[3px] shadow-pop">
-            <div className="h-[420px] overflow-hidden rounded-[31px] bg-paper text-ink md:h-[520px]">
-              <HomeMap center={place} coaches={coaches} venues={[...clubs, ...spots, ...gyms]} events={events} zoom={12.4} />
+        </div>
+      </section>
+
+      {/* ------------------------------------------------------------ the map: a window onto it */}
+      <section aria-labelledby="home-map-title" className="relative isolate overflow-hidden border-y border-line" data-testid="home-map">
+        <div className="relative h-[560px] md:h-[620px]">
+          <HomeMapTeaser center={place} coaches={coaches} venues={nearby} events={events} />
+          {/* black holds under the headline, clears over the pins, and returns under the buttons */}
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,var(--color-black)_0%,var(--color-black)_27%,transparent_42%,transparent_58%,var(--color-black)_73%)] md:bg-[linear-gradient(to_right,var(--color-black)_0%,rgb(0_0_0/0.82)_34%,transparent_62%)]" />
+          <Link href="/carte" aria-label={a.map.cta} tabIndex={-1} className="absolute inset-0" />
+          <div className="pointer-events-none relative mx-auto flex h-full max-w-[1320px] flex-col justify-between px-6 py-12 md:px-8 md:py-16">
+            <div>
+              <p className="eyebrow text-muted">{a.map.eyebrow}</p>
+              <h2 id="home-map-title" className="display mt-3 max-w-[14ch] text-[38px] text-ink md:text-[64px]">
+                {a.map.title}
+              </h2>
+              <p className="mt-4 hidden max-w-md text-[15px] leading-relaxed text-ink2 md:block">{a.map.text}</p>
+            </div>
+            <div className="pointer-events-auto">
+              <ul className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 md:mx-0 md:flex-wrap md:px-0" aria-label={a.map.legend}>
+                {layers
+                  .filter((layer) => layer.count > 0)
+                  .map((layer) => (
+                    <li key={layer.key} className="shrink-0">
+                      <Link href={mapHref({ layer: layer.key })} className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 bg-black/70 px-4 text-[13.5px] font-medium text-ink2 backdrop-blur hover:border-ink">
+                        {layer.label}
+                        <span className="tabular text-[12px] text-faint">{layer.count}</span>
+                      </Link>
+                    </li>
+                  ))}
+              </ul>
+              <ButtonLink href="/carte" size="lg" variant="inverse" iconRight={ArrowUpRight} className="mt-5 max-md:w-full" data-testid="home-map-cta">
+                {a.map.cta}
+              </ButtonLink>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ------------------------------------------------------------ clubs and street workout */}
-      <section className="mx-auto max-w-[1320px] px-4 py-14 md:px-8 md:py-20">
-        <h2 className="display text-[32px] text-ink md:text-[44px]">{x.placesTitle}</h2>
-        <p className="mt-3 max-w-xl text-[15.5px] leading-relaxed text-muted">{x.placesText}</p>
-        <div className="mt-9 grid gap-5 md:grid-cols-2">
-          {[
-            { href: "/clubs", tone: "club", category: "club", title: x.clubsTitle, text: x.clubsText, cta: x.clubsCta, count: x.clubsCount(clubs.length) },
-            { href: "/street-workout", tone: "street_workout", category: "street_workout", title: x.spotsTitle, text: x.spotsText, cta: x.spotsCta, count: x.spotsCount(spots.length) },
-          ].map((card) => (
-            <Link key={card.href} href={card.href} data-tone={card.tone} className="hover-lift group relative isolate overflow-hidden rounded-[30px] bg-ink p-7 text-paper md:p-9">
-              <span aria-hidden className="tone-solid absolute -right-20 -top-24 -z-10 h-64 w-64 rounded-full opacity-90 transition-transform duration-700 ease-out-soft group-hover:scale-125" />
-              <span aria-hidden className="absolute -bottom-8 right-4 -z-10 opacity-15 transition-transform duration-700 ease-out-soft group-hover:-rotate-6 group-hover:scale-110">
-                <PlaceIcon category={card.category} size={190} />
-              </span>
-              <span className="tone-solid inline-flex h-12 w-12 items-center justify-center rounded-2xl ring-4 ring-ink">
-                <PlaceIcon category={card.category} size={24} />
-              </span>
-              <p className="mt-6 text-[12.5px] font-semibold uppercase tracking-[0.1em] text-white/60">{card.count}</p>
-              <h3 className="display mt-2 max-w-[13ch] text-[28px] md:text-[34px]">{card.title}</h3>
-              <p className="mt-3 max-w-sm text-[15px] leading-relaxed text-white/75">{card.text}</p>
-              <span className="mt-6 inline-flex items-center gap-2 text-[14.5px] font-semibold">
-                {card.cta}
-                <ArrowRight size={17} aria-hidden className="transition-transform duration-300 group-hover:translate-x-1.5" />
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
       {/* ------------------------------------------------------------ how it works */}
-      <section className="bg-sand">
-        <div className="mx-auto max-w-[1320px] px-4 py-14 md:px-8 md:py-20">
-          <h2 className="display text-[32px] text-ink md:text-[44px]">{h.howTitle}</h2>
-          <ol className="stagger mt-9 grid gap-4 md:grid-cols-3 md:gap-5">
-            {[
-              { step: h.how.one, tone: "running" },
-              { step: h.how.two, tone: "pilates" },
-              { step: h.how.three, tone: "event" },
-            ].map(({ step, tone }, index) => (
-              <li key={step.title} data-tone={tone} className="hover-lift rounded-[24px] border border-line bg-paper p-6 md:p-7">
-                <span className="wordmark tone-fill text-[44px]">0{index + 1}</span>
-                <h3 className="mt-5 text-[19px] font-semibold tracking-tight text-ink">{step.title}</h3>
-                <p className="mt-2 text-[15px] leading-relaxed text-muted">{step.text}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
+      <section aria-labelledby="home-how-title" className="mx-auto max-w-[1320px] px-6 py-14 md:px-8 md:py-20">
+        <h2 id="home-how-title" className="display text-[34px] text-ink md:text-[48px]">
+          {a.how.title}
+        </h2>
+        <ol className="mt-8 divide-y divide-line border-y border-line md:grid md:grid-cols-3 md:divide-x md:divide-y-0">
+          {[a.how.one, a.how.two, a.how.three].map((step, index) => (
+            <li key={step.title} className="flex gap-5 py-6 md:flex-col md:gap-8 md:px-8 md:py-9 md:first:pl-0 md:last:pr-0">
+              <span aria-hidden className="stat w-14 shrink-0 text-[40px] text-faint md:w-auto md:text-[64px]">
+                0{index + 1}
+              </span>
+              <div>
+                <h3 className="text-[18px] font-semibold tracking-tight text-ink">{step.title}</h3>
+                <p className="mt-1.5 max-w-sm text-[14.5px] leading-relaxed text-muted">{step.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
       </section>
 
-      {/* ------------------------------------------------------------ trust */}
-      <section className="border-b border-line bg-paper">
-        <div className="mx-auto grid max-w-[1320px] gap-10 px-4 py-14 md:px-8 md:py-20 lg:grid-cols-2 lg:items-center">
+      {/* ------------------------------------------------------------ BoldUP Pro: the invitation to coaches */}
+      <section aria-labelledby="home-pro-title" className="mx-auto max-w-[1320px] px-6 pb-16 md:px-8 md:pb-24" data-testid="home-pro">
+        <div className="grid gap-10 rounded-[28px] bg-white px-6 py-10 text-black md:px-14 md:py-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
           <div>
-            <p className="eyebrow text-gold-ink">{h.trustEyebrow}</p>
-            <h2 className="display mt-4 text-[32px] text-ink md:text-[44px]">{h.trustTitle}</h2>
-            <p className="mt-4 max-w-lg text-[15.5px] leading-relaxed text-muted">{h.trustText}</p>
+            <p className="eyebrow flex items-center gap-2.5">
+              <LogoMark size={28} />
+              BoldUP Pro
+            </p>
+            <h2 id="home-pro-title" className="display mt-6 max-w-[13ch] text-[38px] md:text-[60px]">
+              {a.pro.title}
+            </h2>
+            <p className="mt-4 max-w-md text-[15.5px] leading-relaxed text-black/70">{a.pro.text}</p>
+            <Link href={coachHref} className={buttonClass({ size: "lg", className: "mt-8 !bg-black !text-white hover:!brightness-125 max-md:w-full" })} data-testid="home-pro-cta">
+              {user?.role === "coach" ? a.pro.ctaCoach : a.pro.cta}
+              <ArrowRight size={17} aria-hidden />
+            </Link>
           </div>
-          <ul className="space-y-3">
-            {[
-              { icon: BadgeCheck, text: h.trustPoints.card },
-              { icon: FileCheck2, text: h.trustPoints.insurance },
-              { icon: UserRoundCheck, text: h.trustPoints.human },
-            ].map((point) => (
-              <li key={point.text} className="hover-lift flex items-center gap-4 rounded-[20px] bg-sand px-5 py-4">
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold-ink ring-1 ring-inset ring-gold-line">
-                  <point.icon size={20} aria-hidden />
-                </span>
-                <span className="text-[15.5px] font-medium text-ink">{point.text}</span>
+          <ul className="divide-y divide-black/10 border-y border-black/10 text-[15px] font-medium">
+            {[a.pro.points.profile, a.pro.points.requests, a.pro.points.agenda].map((text) => (
+              <li key={text} className="flex items-center gap-3 py-4">
+                <Check size={17} aria-hidden className="shrink-0" />
+                {text}
               </li>
             ))}
           </ul>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------------ coach call */}
-      <section className="mx-auto max-w-[1320px] px-4 py-14 md:px-8 md:py-20">
-        <div className="on-dark bg-night relative isolate overflow-hidden rounded-[32px] px-6 py-12 text-paper md:px-14 md:py-16">
-          <img src="/demo/gym.jpg" alt="" loading="lazy" className="absolute inset-y-0 right-0 -z-10 hidden h-full w-1/2 object-cover opacity-35 mix-blend-luminosity md:block" />
-          <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-r from-ink via-ink/85 to-transparent" />
-          <p className="eyebrow inline-flex items-center gap-2 text-volt">
-            <ShieldCheck size={14} aria-hidden />
-            {h.coachEyebrow}
-          </p>
-          <h2 className="display mt-4 max-w-[18ch] text-[32px] md:text-[48px]">{h.coachTitle}</h2>
-          <p className="mt-4 max-w-md text-[15.5px] leading-relaxed text-white/75">{h.coachText}</p>
-          <ButtonLink href={coachHref} size="lg" variant="volt" iconRight={ArrowRight} className="mt-8">
-            {user?.role === "coach" ? t.common.nav.coachSpace : h.coachCta}
-          </ButtonLink>
-          <span aria-hidden className="absolute bottom-6 right-6 hidden opacity-40 md:block">
-            <EventIcon kind="competition" size={36} />
-          </span>
         </div>
       </section>
 

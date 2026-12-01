@@ -1,7 +1,8 @@
 /**
- * Seeds only the V2 demo content: sports clubs, street workout spots and events.
- * Safe to run on its own and as often as needed: it replaces its own rows and nothing else
- * (accounts, coaches, bookings and gyms are left alone).
+ * Seeds only the map's demo content: sports clubs, street workout spots, events, and the
+ * fictional partner places and shops. Safe to run on its own and as often as needed: it
+ * replaces its own rows and nothing else (accounts, coaches, bookings and the gyms of the
+ * main seed are left alone, apart from the partner details it adds to the demo ones).
  *
  *   npm run db:seed:places
  *   ENV_FILE=.env.production.local npm run db:seed:places -- --allow-remote
@@ -29,7 +30,11 @@ if (!/127\.0\.0\.1|localhost/.test(url) && !process.argv.includes("--allow-remot
 const db = createClient<Database>(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
 seedPlacesAndEvents(db)
-  .then((count) => console.log(`Seeded ${count.clubs} clubs, ${count.spots} street workout spots and ${count.events} events on ${new URL(url).host}.`))
+  .then((count) =>
+    console.log(
+      `Seeded ${count.clubs} clubs, ${count.spots} street workout spots, ${count.events} events, ${count.partners} partner places and ${count.shops} listed shops on ${new URL(url).host}.`,
+    ),
+  )
   .catch((error) => {
     console.error(error);
     process.exit(1);

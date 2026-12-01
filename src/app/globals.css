@@ -1,75 +1,99 @@
 @import "tailwindcss";
 
-/* ================================================================ BOLD UP design system (V2)
-   Sporty, vivid, premium. A deep night base, a "flame" brand gradient, a volt highlight,
-   and one colour per discipline (the tone system further down).
-   Every color used by components is a token below, never a hardcoded value.
-   Champagne gold is reserved for one meaning: "verified by a human". */
+/* ================================================================ BoldUP design system — Noir / Volt
+   Bold's identity, strictly: black, volt green, white, and neutral greys when needed.
+   Dark first. Volt is for actions, active states and the things one can touch; white is
+   for words; grey is for everything that should step back.
+   Every colour used by components is a token below, never a hardcoded value.
+
+   The token names keep their role from earlier versions, so a component reads the same:
+   "paper" is the surface, "ink" is what is written on it. On this dark theme the surface
+   is black and the ink is white. */
 
 @theme inline {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Archivo Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
-  --color-ink: #0e0b1f;
-  --color-ink2: #1b1830;
-  --color-ink3: #2a2645;
-  --color-paper: #ffffff;
-  --color-sand: #f6f5fb;
-  --color-sand2: #ecebf5;
-  --color-line: #e6e3f0;
-  --color-line2: #cfcbe0;
-  --color-muted: #5f5b76;
-  --color-faint: #938fa8;
+  /* the three brand colours */
+  --color-black: #000000;
+  --color-volt: #c2f53f;
+  --color-white: #ffffff;
 
-  /* brand energy */
-  --color-flame: #ff4d2e;
-  --color-flame-strong: #d9300f;
-  --color-flame-soft: #ffede8;
-  --color-pulse: #ff2e93;
-  --color-pulse-strong: #cf1470;
-  --color-violet: #6c3bff;
-  --color-violet-soft: #efeaff;
-  --color-volt: #c8f53c;
-  --color-volt-ink: #2c3a00;
-  --color-sky: #1e9bf0;
+  /* surfaces, from the page (pure black) up to raised controls */
+  --color-base: #000000;
+  --color-paper: #0b0b0b;
+  --color-sand: #141414;
+  --color-sand2: #1d1d1d;
+  --color-line: #232323;
+  --color-line2: #383838;
 
-  --color-gold: #b8975a;
-  --color-gold-ink: #775c2b;
-  --color-gold-soft: #f6f0e3;
-  --color-gold-line: #e3d4b3;
+  /* text, from loudest to quietest */
+  --color-ink: #ffffff;
+  --color-ink2: #ececea;
+  --color-ink3: #d9d9d6;
+  --color-muted: #a1a19c;
+  --color-faint: #6f6f6b;
 
-  --color-success: #2a7550;
-  --color-success-soft: #e8f3ed;
-  --color-warn: #9c6210;
-  --color-warn-soft: #fbf3e2;
-  --color-danger: #b2382d;
-  --color-danger-soft: #fbedeb;
-  --color-scrim: rgb(14 11 31 / 0.55);
+  /* volt in its working forms */
+  --color-volt-ink: #000000;
+  --color-volt-dim: #9bc62f;
+  --color-volt-soft: rgb(194 245 63 / 0.12);
+  --color-volt-line: rgb(194 245 63 / 0.38);
 
-  --shadow-card: 0 1px 2px rgb(14 11 31 / 0.04), 0 10px 28px -14px rgb(14 11 31 / 0.14);
-  --shadow-lift: 0 2px 4px rgb(14 11 31 / 0.05), 0 18px 40px -16px rgb(14 11 31 / 0.24);
-  --shadow-pop: 0 28px 70px -20px rgb(14 11 31 / 0.4), 0 2px 8px rgb(14 11 31 / 0.06);
-  --shadow-glow: 0 10px 30px -8px rgb(255 77 46 / 0.55), 0 4px 14px -6px rgb(255 46 147 / 0.45);
+  /* names kept from earlier versions: every accent is volt now */
+  --color-flame: #c2f53f;
+  --color-flame-strong: #c2f53f;
+  --color-flame-soft: rgb(194 245 63 / 0.12);
+  --color-pulse: #c2f53f;
+  --color-pulse-strong: #c2f53f;
+  --color-violet: #c2f53f;
+  --color-violet-soft: rgb(194 245 63 / 0.12);
+  --color-sky: #c2f53f;
+  --color-gold: #c2f53f;
+  --color-gold-ink: #c2f53f;
+  --color-gold-soft: rgb(194 245 63 / 0.12);
+  --color-gold-line: rgb(194 245 63 / 0.38);
+
+  /* states. Success is volt; waiting is neutral; red exists for errors only. */
+  --color-success: #c2f53f;
+  --color-success-soft: rgb(194 245 63 / 0.12);
+  --color-warn: #ececea;
+  --color-warn-soft: #232323;
+  --color-danger: #ff6b5e;
+  --color-danger-soft: rgb(255 107 94 / 0.13);
+  --color-scrim: rgb(0 0 0 / 0.72);
+
+  /* on black, depth comes from a lighter surface and a hairline, not from a drop shadow */
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 40px -18px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.1), 0 30px 80px -20px rgb(0 0 0 / 0.95);
+  --shadow-glow: 0 0 0 1px rgb(194 245 63 / 0.35), 0 10px 34px -10px rgb(194 245 63 / 0.55);
 
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --ease-in-out-soft: cubic-bezier(0.65, 0, 0.35, 1);
 
   --animate-fade-up: bu-fade-up 420ms var(--ease-out-soft) both;
   --animate-pop: bu-pop 260ms var(--ease-out-soft) both;
-  --animate-sheet: bu-sheet 320ms var(--ease-out-soft) both;
+  --animate-sheet: bu-sheet 360ms var(--ease-out-soft) both;
   --animate-fade: bu-fade 200ms ease-out both;
   --animate-pin-in: bu-pin-in 420ms var(--ease-spring) both;
   --animate-float: bu-float 5s ease-in-out infinite;
   --animate-shine: bu-shine 2.6s linear infinite;
   --animate-slide-in: bu-slide-in 360ms var(--ease-out-soft) both;
+  --animate-page: bu-page 380ms var(--ease-out-soft) both;
+  --animate-scale-in: bu-scale-in 420ms var(--ease-spring) both;
+  --animate-draw: bu-draw 900ms var(--ease-in-out-soft) both;
+  --animate-pulse-volt: bu-pulse-volt 2.4s ease-out infinite;
 }
 
 :root {
-  /* text-bearing version (white text passes AA) and the vivid decorative version */
-  --gradient-bold: linear-gradient(120deg, var(--color-flame-strong) 0%, var(--color-pulse-strong) 55%, #5b2be0 100%);
-  --gradient-vivid: linear-gradient(120deg, var(--color-flame) 0%, var(--color-pulse) 55%, #7b2ff7 100%);
-  --gradient-night: radial-gradient(120% 90% at 85% -10%, rgb(108 59 255 / 0.55), transparent 55%),
-    radial-gradient(90% 80% at -5% 110%, rgb(255 77 46 / 0.42), transparent 55%), var(--color-ink);
+  color-scheme: dark;
+  /* names kept from earlier versions. No multicolour gradient any more: volt, flat. */
+  --gradient-bold: linear-gradient(var(--color-volt), var(--color-volt));
+  --gradient-vivid: linear-gradient(var(--color-volt), var(--color-volt));
+  /* the one allowed atmosphere: a faint volt glow rising from black */
+  --gradient-night: radial-gradient(90% 70% at 85% -10%, rgb(194 245 63 / 0.16), transparent 60%), var(--color-black);
 }
 
 @keyframes bu-fade-up {
@@ -113,6 +137,30 @@
   from { opacity: 0; transform: translateX(18px); }
   to { opacity: 1; transform: none; }
 }
+@keyframes bu-page {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes bu-scale-in {
+  from { opacity: 0; transform: scale(0.82); }
+  to { opacity: 1; transform: none; }
+}
+/* strokes that draw themselves (logo reveal, success ticks, rings): set --len on the path */
+@keyframes bu-draw {
+  from { stroke-dashoffset: var(--len, 100); }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes bu-pulse-volt {
+  0% { box-shadow: 0 0 0 0 rgb(194 245 63 / 0.55); }
+  100% { box-shadow: 0 0 0 16px rgb(194 245 63 / 0); }
+}
+@keyframes bu-splash-out {
+  to { opacity: 0; visibility: hidden; transform: scale(1.04); }
+}
+@keyframes bu-rise {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
 @keyframes bu-shimmer {
   from { background-position: 200% 0; }
   to { background-position: -200% 0; }
@@ -124,7 +172,7 @@ html {
 }
 html,
 body {
-  background: var(--color-paper);
+  background: var(--color-base);
   color: var(--color-ink2);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -136,70 +184,60 @@ body {
 }
 
 ::selection {
-  background: var(--color-ink);
-  color: var(--color-paper);
+  background: var(--color-volt);
+  color: var(--color-black);
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-ink);
+  outline: 2px solid var(--color-volt);
   outline-offset: 2px;
-  border-radius: 6px;
 }
-.on-dark :focus-visible {
-  outline-color: var(--color-paper);
-}
-/* a light panel placed inside a dark section */
-.on-dark .on-light :focus-visible {
-  outline-color: var(--color-ink);
+/* on a volt surface the focus ring has to be the other brand colour */
+.bg-volt:focus-visible,
+.bg-bold:focus-visible {
+  outline-color: var(--color-white);
 }
 
-/* ---------- tone system: one colour per discipline, place and event type ----------
-   Put data-tone="<key>" on an element; it and its children can then use the tone-*
-   utilities. Keys are sports.slug values, venue categories and event kinds. */
+/* ---------- tone system ----------
+   Earlier versions gave every discipline its own colour. Bold's identity is black, volt
+   and white, so the mechanism stays (data-tone="<key>" on an element, tone-* utilities
+   inside it) but it now carries one distinction only: what is active or a partner is
+   volt, what is merely listed is grey. Keys: sports.slug, venue categories, event kinds,
+   plus "partner" and "listed". */
 
 :root,
 [data-tone] {
-  --tone: var(--color-ink);
-  --tone-soft: var(--color-sand2);
-  --tone-ink: var(--color-ink);
-  --tone-on: #ffffff;
+  --tone: var(--color-volt);
+  --tone-soft: var(--color-volt-soft);
+  --tone-ink: var(--color-volt);
+  --tone-on: var(--color-black);
 }
-/* one fixed colour per kind of pin, used by the cluster rings */
-:root {
-  --kind-coach: #ff4d2e;
-  --kind-venue: #5b6b8c;
-  --kind-club: #2d5bff;
-  --kind-street_workout: #a8d820;
-  --kind-event: #ff2e93;
-}
-/* disciplines */
-[data-tone="boxe"] { --tone: #e5383b; --tone-soft: #fdecec; --tone-ink: #a61b1e; }
-[data-tone="musculation"] { --tone: #4f46e5; --tone-soft: #ecebfd; --tone-ink: #3730a3; }
-[data-tone="fitness"] { --tone: #ec3d8a; --tone-soft: #fdebf3; --tone-ink: #ac1b5c; }
-[data-tone="running"] { --tone: #ff7a1a; --tone-soft: #fff0e3; --tone-ink: #a84700; --tone-on: #1b0d00; }
-[data-tone="yoga"] { --tone: #12b5a6; --tone-soft: #e2f7f4; --tone-ink: #0a6f66; --tone-on: #00221f; }
-[data-tone="pilates"] { --tone: #a259ff; --tone-soft: #f3eaff; --tone-ink: #6d2bc4; }
-[data-tone="cross-training"] { --tone: #f5a300; --tone-soft: #fff4d9; --tone-ink: #855800; --tone-on: #231700; }
-[data-tone="natation"] { --tone: #1e9bf0; --tone-soft: #e4f3fe; --tone-ink: #0b63a5; --tone-on: #00182b; }
-[data-tone="preparation-physique"] { --tone: #6fbf21; --tone-soft: #edf8e0; --tone-ink: #3b6b0d; --tone-on: #132400; }
-[data-tone="remise-en-forme"] { --tone: #17b26a; --tone-soft: #e3f7ec; --tone-ink: #0c6b3e; --tone-on: #00210f; }
-/* people and places */
-[data-tone="coach"] { --tone: #ff4d2e; --tone-soft: #ffede8; --tone-ink: #b8290c; }
+/* places that are simply listed (not partners) step back */
 [data-tone="gym"],
 [data-tone="studio"],
 [data-tone="shop"],
 [data-tone="school"],
-[data-tone="other"] { --tone: #5b6b8c; --tone-soft: #eaeef6; --tone-ink: #3a4763; }
-[data-tone="club"] { --tone: #2d5bff; --tone-soft: #e8edff; --tone-ink: #1a3bc0; }
-[data-tone="street_workout"] { --tone: #c8f53c; --tone-soft: #f2fccb; --tone-ink: #3f5200; --tone-on: #1a2200; }
-/* events */
-[data-tone="event"] { --tone: #ff2e93; --tone-soft: #ffe8f3; --tone-ink: #b0145f; }
-[data-tone="hyrox"] { --tone: #ffc400; --tone-soft: #fff6d1; --tone-ink: #7a5c00; --tone-on: #1f1700; }
-[data-tone="marathon"] { --tone: #ff4d2e; --tone-soft: #ffede8; --tone-ink: #b8290c; }
-[data-tone="trail"] { --tone: #2f9e44; --tone-soft: #e5f5e8; --tone-ink: #1c6a2b; }
-[data-tone="competition"] { --tone: #7c3aed; --tone-soft: #f0e9fe; --tone-ink: #5521b5; }
-[data-tone="challenge"] { --tone: #ff2e93; --tone-soft: #ffe8f3; --tone-ink: #b0145f; }
-[data-tone="local"] { --tone: #1e9bf0; --tone-soft: #e4f3fe; --tone-ink: #0b63a5; --tone-on: #00182b; }
+[data-tone="other"],
+[data-tone="listed"] {
+  --tone: #8d8d88;
+  --tone-soft: var(--color-sand2);
+  --tone-ink: var(--color-ink3);
+  --tone-on: var(--color-black);
+}
+[data-tone="partner"] {
+  --tone: var(--color-volt);
+  --tone-soft: var(--color-volt-soft);
+  --tone-ink: var(--color-volt);
+  --tone-on: var(--color-black);
+}
+/* what a cluster bubble holds: people in volt, everything else in greys */
+:root {
+  --kind-coach: #c2f53f;
+  --kind-event: #ffffff;
+  --kind-club: #b9b9b4;
+  --kind-street_workout: #8d8d88;
+  --kind-venue: #5e5e5a;
+}
 
 @utility tone-solid {
   background-color: var(--tone);
@@ -224,40 +262,58 @@ body {
 /* soft coloured halo behind a tone-coloured block (covers, icon tiles) */
 @utility tone-cover {
   background:
-    radial-gradient(120% 120% at 100% 0%, rgb(255 255 255 / 0.34), transparent 55%),
-    linear-gradient(140deg, var(--tone), color-mix(in oklab, var(--tone) 62%, var(--color-ink)));
-  color: #ffffff;
+    radial-gradient(110% 110% at 100% 0%, color-mix(in oklab, var(--tone) 26%, transparent), transparent 62%),
+    var(--color-sand);
+  color: var(--color-ink);
 }
 
 /* ---------- brand surfaces ---------- */
 
+/* The call to action. Volt with black text, always: the colour is forced so that markup
+   written for the old gradient (which paired it with white text) stays readable. */
 @utility bg-bold {
-  background-image: var(--gradient-bold);
+  background-color: var(--color-volt);
+  color: var(--color-black) !important;
 }
 @utility bg-vivid {
-  background-image: var(--gradient-vivid);
+  background-color: var(--color-volt);
+  color: var(--color-black) !important;
 }
 @utility bg-night {
   background: var(--gradient-night);
 }
-/* gradient headline accent: <span class="text-bold-gradient">COACH</span> */
+/* headline accent: <span class="text-bold-gradient">COACH</span> is volt, flat */
 @utility text-bold-gradient {
-  background-image: linear-gradient(100deg, #ff8a5c 0%, #ff4d9d 45%, #b48bff 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-volt);
 }
 @utility text-flame-gradient {
-  background-image: var(--gradient-bold);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  color: var(--color-volt);
+}
+/* a hairline card on black */
+@utility card {
+  border-radius: 24px;
+  border: 1px solid var(--color-line);
+  background: var(--color-paper);
+}
+/* numbers that matter: tall, tight, tabular */
+@utility stat {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-stretch: 112%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 0.95;
+}
+/* route-level entrance, applied by app/template.tsx */
+@utility page-enter {
+  animation: bu-page 380ms var(--ease-out-soft) both;
 }
 /* lifts on hover, used by cards */
 @utility hover-lift {
   transition: transform 260ms var(--ease-out-soft), box-shadow 260ms var(--ease-out-soft), border-color 200ms;
   &:hover {
     transform: translateY(-3px);
+    border-color: var(--color-line2);
     box-shadow: var(--shadow-lift);
   }
 }
@@ -345,6 +401,10 @@ textarea::placeholder {
 /* ---------- native dialog as modal / bottom sheet ---------- */
 
 dialog.bu-dialog {
+  /* also when shown non-modally, while a sheet plays its exit (see ui/sheet.tsx) */
+  position: fixed;
+  inset: 0;
+  z-index: 90;
   padding: 0;
   border: 0;
   background: transparent;
@@ -363,33 +423,69 @@ html:has(dialog.bu-dialog[open]) {
   overflow: hidden;
 }
 
-/* ---------- map ---------- */
+/* ---------- map ----------
+   The live map. Its paint (land, roads, labels) is in components/map/map-theme.ts; this
+   block draws what sits on top of it: pins, bubbles and the sheet that opens on a pin.
+
+   One rule for colour: volt is for people (coaches) and for partner places; white is for
+   dated events; everything that is merely listed is small and grey. Depth comes from a
+   black outline around each pin, never from a drop shadow. Animations move `transform`
+   and `opacity` only. */
 
 .maplibregl-map {
   font-family: var(--font-sans);
 }
 .maplibregl-ctrl-attrib {
   font-size: 10.5px;
-  background: rgb(255 255 255 / 0.82) !important;
+  background: rgb(0 0 0 / 0.62) !important;
+  color: var(--color-muted);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--color-ink3) !important;
+}
+.maplibregl-ctrl-attrib-button {
+  filter: invert(1);
 }
 .maplibregl-ctrl-group {
   border-radius: 16px !important;
   overflow: hidden;
-  box-shadow: var(--shadow-card) !important;
-  border: 1px solid var(--color-line);
+  background: var(--color-paper) !important;
+  box-shadow: var(--shadow-lift) !important;
+  border: 1px solid var(--color-line2);
 }
 .maplibregl-ctrl-group button {
   width: 40px !important;
   height: 40px !important;
 }
-/* stacking: people over bubbles over places, so a portrait is never hidden by a count;
-   a hovered marker comes forward and the selected one sits above everything */
-.maplibregl-marker:has(.bu-cluster),
+.maplibregl-ctrl-group button + button {
+  border-top: 1px solid var(--color-line) !important;
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(1);
+}
+.maplibregl-ctrl-group button:hover {
+  background: var(--color-sand2) !important;
+}
+
+/* stacking, from the back: listed places, events, bubbles, partners, people. A hovered
+   marker comes forward and the selected one sits above everything. */
 .maplibregl-marker:has(.bu-pin[data-kind="event"]) {
   z-index: 2;
 }
-.maplibregl-marker:has(.bu-pin[data-kind="coach"]) {
+.maplibregl-marker:has(.bu-cluster) {
   z-index: 3;
+}
+.maplibregl-marker:has(.bu-pin[data-partner="true"]),
+.maplibregl-marker:has(.bu-cluster[data-family="partner"]) {
+  z-index: 4;
+}
+.maplibregl-marker:has(.bu-pin[data-kind="coach"]),
+.maplibregl-marker:has(.bu-cluster[data-family="people"]) {
+  z-index: 5;
+}
+.maplibregl-marker:has(.bu-pin-me) {
+  z-index: 6;
+  pointer-events: none;
 }
 .maplibregl-marker:hover {
   z-index: 20;
@@ -397,9 +493,45 @@ html:has(dialog.bu-dialog[open]) {
 .maplibregl-marker:has([data-active="true"]) {
   z-index: 30 !important;
 }
+.maplibregl-marker[data-leaving] {
+  pointer-events: none;
+}
 
-/* Every pin is a <button class="bu-pin" data-kind="…" data-tone="…">. */
+/* -- how pins arrive, leave, and answer a selection */
+@keyframes bu-pin-split {
+  0% { opacity: 0; transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.3); }
+  45% { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes bu-pin-merge {
+  to { opacity: 0; transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.3); }
+}
+@keyframes bu-pin-out {
+  to { opacity: 0; transform: scale(0.5); }
+}
+@keyframes bu-pin-select {
+  0% { transform: scale(1); }
+  35% { transform: translateY(-9px) scale(1.2); }
+  62% { transform: translateY(0) scale(1.13); }
+  82% { transform: translateY(-3px) scale(1.16); }
+  100% { transform: scale(1.16); }
+}
+@keyframes bu-pin-ring {
+  0% { transform: scale(0.8); opacity: 0.42; }
+  100% { transform: scale(2.2); opacity: 0; }
+}
+@keyframes bu-pin-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  70%, 100% { transform: scale(1.55); opacity: 0; }
+}
+@keyframes bu-panel-in {
+  from { opacity: 0; translate: -18px 0; }
+}
+
+/* Every pin is a <button class="bu-pin" data-kind="…" data-partner data-active data-live>. */
 .bu-pin {
+  --pin-accent: var(--color-white);
+  --pin-center: 50%;
   position: relative;
   display: block;
   cursor: pointer;
@@ -408,58 +540,80 @@ html:has(dialog.bu-dialog[open]) {
   background: none;
   color: var(--color-ink);
   animation: bu-pin-in 420ms var(--ease-spring) both;
+  /* arrivals drop in one after another (--i is set on the marker by the engine) */
+  animation-delay: calc(var(--i, 0) * 24ms);
   -webkit-tap-highlight-color: transparent;
 }
+.bu-pin:focus-visible {
+  outline-offset: 6px;
+  border-radius: 18px;
+}
+/* a bubble opens: its pins fly out of it. Bubbles merge: the pins fly into the new one. */
+.maplibregl-marker[data-enter="split"] > .bu-pin,
+.maplibregl-marker[data-enter="split"] > .bu-cluster {
+  animation: bu-pin-split 440ms var(--ease-out-soft) both;
+}
+.maplibregl-marker[data-leaving="merge"] > .bu-pin,
+.maplibregl-marker[data-leaving="merge"] > .bu-cluster {
+  animation: bu-pin-merge 240ms var(--ease-in-out-soft) both;
+}
+.maplibregl-marker[data-leaving="out"] > .bu-pin,
+.maplibregl-marker[data-leaving="out"] > .bu-cluster {
+  animation: bu-pin-out 200ms ease-in both;
+}
+
 .bu-pin-body {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  transition: transform 260ms var(--ease-spring), box-shadow 220ms, filter 220ms;
+  transform-origin: 50% var(--pin-center);
+  transition: transform 240ms var(--ease-spring);
   will-change: transform;
 }
 .bu-pin:hover .bu-pin-body {
-  transform: translateY(-3px) scale(1.08);
+  transform: translateY(-2px) scale(1.08);
+}
+.bu-pin:active .bu-pin-body {
+  transform: scale(0.94);
 }
 .bu-pin[data-active="true"] .bu-pin-body {
-  transform: scale(1.28);
-  animation: bu-bounce 620ms var(--ease-out-soft) 1;
+  transform: scale(1.16);
+  animation: bu-pin-select 620ms var(--ease-out-soft) 1;
 }
-/* expanding ring behind the selected pin */
+/* two rings widening behind the selected pin */
 .bu-pin[data-active="true"]::before,
 .bu-pin[data-active="true"]::after {
   content: "";
   position: absolute;
   left: 50%;
-  top: var(--pin-center, 50%);
-  width: 46px;
-  height: 46px;
-  margin: -23px 0 0 -23px;
+  top: var(--pin-center);
+  width: 48px;
+  height: 48px;
+  margin: -24px 0 0 -24px;
   border-radius: 999px;
-  background: var(--tone);
+  background: var(--pin-accent);
   opacity: 0;
-  animation: bu-ring 1.6s var(--ease-out-soft) infinite;
+  animation: bu-pin-ring 1.8s var(--ease-out-soft) infinite;
   pointer-events: none;
 }
 .bu-pin[data-active="true"]::after {
-  animation-delay: 0.8s;
+  animation-delay: 0.9s;
 }
 
-/* -- coach: the portrait itself, ringed in the discipline colour */
+/* -- coach: the portrait in a volt ring, the starting price under it */
 .bu-pin[data-kind="coach"] {
-  --pin-center: 26px;
-}
-.bu-pin[data-kind="coach"] .bu-pin-body {
-  flex-direction: column;
+  --pin-accent: var(--color-volt);
+  --pin-center: 25px;
 }
 .bu-pin-avatar {
   position: relative;
-  width: 52px;
-  height: 52px;
-  border-radius: 999px;
-  background: var(--color-paper);
+  width: 50px;
+  height: 50px;
   padding: 3px;
-  box-shadow: 0 0 0 2.5px var(--tone), 0 8px 18px -6px rgb(14 11 31 / 0.5);
+  border-radius: 999px;
+  background: var(--color-black);
+  box-shadow: 0 0 0 2.5px var(--color-volt);
 }
 .bu-pin-avatar > img,
 .bu-pin-initials {
@@ -470,11 +624,30 @@ html:has(dialog.bu-dialog[open]) {
   height: 100%;
   border-radius: 999px;
   object-fit: cover;
-  background: var(--tone);
-  color: var(--tone-on);
+  background: var(--color-sand2);
+  color: var(--color-ink);
   font-family: var(--font-display);
   font-weight: 800;
-  font-size: 16px;
+  font-size: 15px;
+}
+/* photos stay black and white so that volt is the only colour on the map */
+.bu-pin-avatar > img {
+  filter: grayscale(1) contrast(1.06);
+}
+.bu-pin[data-active="true"] .bu-pin-avatar > img {
+  filter: none;
+}
+/* a coach who accepts requests: the ring breathes. Out of step from one pin to the next. */
+.bu-pin[data-live="true"] .bu-pin-avatar::before {
+  content: "";
+  position: absolute;
+  inset: -2.5px;
+  border-radius: 999px;
+  border: 2px solid var(--color-volt);
+  opacity: 0;
+  animation: bu-pin-pulse 2.8s var(--ease-out-soft) infinite;
+  animation-delay: calc(var(--i, 0) * -410ms);
+  pointer-events: none;
 }
 .bu-pin-badge {
   position: absolute;
@@ -483,138 +656,516 @@ html:has(dialog.bu-dialog[open]) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 999px;
-  background: var(--tone);
-  color: var(--tone-on);
-  border: 2px solid var(--color-paper);
+  background: var(--color-black);
+  color: var(--color-volt);
+  box-shadow: 0 0 0 1.5px var(--color-volt);
 }
 .bu-pin-label {
-  margin-top: 4px;
-  padding: 2px 8px;
+  margin-top: 6px;
+  padding: 1px 8px;
   border-radius: 999px;
-  background: var(--color-ink);
-  color: var(--color-paper);
+  background: var(--color-black);
+  color: var(--color-white);
+  box-shadow: 0 0 0 1px var(--color-line2);
   font-size: 11.5px;
   font-weight: 700;
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  box-shadow: 0 4px 10px -4px rgb(14 11 31 / 0.5);
 }
-.bu-pin[data-active="true"] .bu-pin-label {
-  background: var(--tone);
-  color: var(--tone-on);
-}
-
-/* -- places and events: a coloured tile with the category icon */
-.bu-pin-tile {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 13px;
-  background: var(--tone);
-  color: var(--tone-on);
-  border: 2.5px solid var(--color-paper);
-  box-shadow: 0 8px 16px -6px rgb(14 11 31 / 0.5);
-}
-.bu-pin[data-kind="venue"] .bu-pin-tile {
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-}
-.bu-pin[data-kind="venue"][data-partner="true"] .bu-pin-tile {
-  background: var(--color-gold);
-  color: var(--color-ink);
-}
-.bu-pin[data-kind="street_workout"] .bu-pin-tile {
-  border-radius: 999px 999px 999px 6px;
-  border-color: var(--color-ink);
-}
-.bu-pin[data-kind="event"] .bu-pin-body {
-  flex-direction: column;
-}
-.bu-pin[data-kind="event"] {
-  --pin-center: 21px;
-}
-.bu-pin[data-kind="event"] .bu-pin-tile {
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  transform: rotate(-6deg);
-  background:
-    radial-gradient(120% 120% at 100% 0%, rgb(255 255 255 / 0.4), transparent 55%),
-    var(--tone);
-}
-.bu-pin[data-kind="event"] .bu-pin-tile > * {
-  transform: rotate(6deg);
+.bu-pin[data-kind="coach"][data-active="true"] .bu-pin-label {
+  background: var(--color-volt);
+  color: var(--color-black);
+  box-shadow: none;
 }
 
-/* -- cluster: how many, and of what (conic ring by kind) */
-.bu-cluster {
+/* -- partner place: its monogram on a volt tile, its offer on a flag */
+.bu-pin[data-partner="true"]:not([data-kind="event"]):not([data-kind="coach"]) {
+  --pin-accent: var(--color-volt);
+  --pin-center: 20px;
+}
+.bu-pin-brand {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--size, 48px);
-  height: var(--size, 48px);
-  border: 0;
-  padding: 0;
-  border-radius: 999px;
-  cursor: pointer;
-  background: var(--ring, var(--gradient-vivid));
-  box-shadow: 0 10px 22px -8px rgb(14 11 31 / 0.55);
-  animation: bu-pin-in 420ms var(--ease-spring) both;
-  transition: transform 220ms var(--ease-spring);
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--color-volt);
+  color: var(--color-black);
+  box-shadow: 0 0 0 2.5px var(--color-black);
 }
-.bu-cluster:hover {
-  transform: scale(1.1);
+.bu-pin-monogram {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: 112%;
+  font-size: 15.5px;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
-.bu-cluster > span {
+.bu-pin-monogram[data-long] {
+  font-size: 12.5px;
+}
+.bu-pin-kind {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: calc(100% - 9px);
-  height: calc(100% - 9px);
+  width: 19px;
+  height: 19px;
   border-radius: 999px;
-  background: var(--color-ink);
-  color: var(--color-paper);
+  background: var(--color-black);
+  color: var(--color-white);
+  box-shadow: 0 0 0 1.5px var(--color-volt);
+}
+.bu-pin-flag {
+  position: absolute;
+  left: calc(100% - 11px);
+  bottom: calc(100% - 8px);
+  display: flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px 999px 999px 3px;
+  background: var(--color-black);
+  color: var(--color-volt);
+  box-shadow: 0 0 0 1.5px var(--color-volt);
+  font-size: 10.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+/* the partner's name, like a label of the map itself: shown once the map is close enough */
+.bu-pin-name {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 50%;
+  display: none;
+  max-width: 132px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  color: var(--color-white);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: 0 0 3px var(--color-black), 0 0 3px var(--color-black), 0 0 6px var(--color-black);
+  pointer-events: none;
+}
+.bu-map[data-zoom="near"] .bu-pin-name,
+.bu-pin[data-active="true"] .bu-pin-name {
+  display: block;
+}
+
+/* -- listed place (not a partner): small, grey, told apart by its icon */
+.bu-pin-dot {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: var(--color-sand);
+  color: var(--color-muted);
+  box-shadow: 0 0 0 1.5px var(--color-line2);
+}
+/* a thumb-sized target around the smallest pins */
+.bu-pin-dot::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
+}
+.bu-pin[data-kind="club"] .bu-pin-dot,
+.bu-pin[data-kind="street_workout"] .bu-pin-dot {
+  width: 30px;
+  height: 30px;
+  color: var(--color-ink3);
+  box-shadow: 0 0 0 1.5px var(--color-faint);
+}
+.bu-pin[data-kind="street_workout"] .bu-pin-dot {
+  border-radius: 10px;
+}
+.bu-pin:hover .bu-pin-dot {
+  color: var(--color-white);
+  box-shadow: 0 0 0 1.5px var(--color-muted);
+}
+.bu-pin[data-active="true"] .bu-pin-dot {
+  background: var(--color-white);
+  color: var(--color-black);
+  box-shadow: 0 0 0 2.5px var(--color-black);
+}
+
+/* -- event: a white label carrying its date */
+.bu-pin-date {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 9px 0 7px;
+  border-radius: 999px;
+  background: var(--color-white);
+  color: var(--color-black);
+  box-shadow: 0 0 0 2px var(--color-black);
+}
+.bu-pin-date .bu-pin-label {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  box-shadow: none;
+  line-height: 1;
+}
+
+/* -- bubbles: how many, and of what */
+.bu-cluster {
+  --mix-event: var(--color-white);
+  --mix-club: var(--color-ink3);
+  --mix-street_workout: var(--color-muted);
+  --mix-venue: var(--color-faint);
+  --mix-shop: var(--color-line2);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  background: none;
+  color: var(--color-white);
+  animation: bu-pin-in 420ms var(--ease-spring) both;
+  transition: transform 220ms var(--ease-spring);
+  -webkit-tap-highlight-color: transparent;
+}
+.bu-cluster:hover {
+  transform: scale(1.08);
+}
+.bu-cluster:active {
+  transform: scale(0.95);
+}
+.bu-cluster:focus-visible {
+  outline-offset: 4px;
+  border-radius: 999px;
+}
+.bu-cluster-count {
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 15px;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
-.bu-cluster::before {
-  content: "";
-  position: absolute;
-  inset: -7px;
+/* places and events: a count, a ring cut by kind, the icons of what is inside */
+.bu-cluster[data-family="place"] {
+  width: var(--size, 48px);
+  height: var(--size, 48px);
   border-radius: 999px;
-  background: var(--ring, var(--gradient-vivid));
-  opacity: 0.22;
+  background: var(--ring, var(--color-faint));
+  box-shadow: 0 0 0 2px var(--color-black);
+}
+.bu-cluster-core {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: calc(100% - 7px);
+  height: calc(100% - 7px);
+  border-radius: 999px;
+  background: var(--color-paper);
+}
+.bu-cluster-mix {
+  display: flex;
+  gap: 3px;
+  color: var(--color-muted);
+}
+/* people and partners: a face (or a monogram) in front, the next one behind it, and a count */
+.bu-cluster[data-family="people"],
+.bu-cluster[data-family="partner"] {
+  justify-content: flex-start;
+  width: 64px;
+  height: 46px;
+}
+.bu-cluster[data-family="partner"] {
+  width: 58px;
+  height: 40px;
+}
+.bu-cluster-face,
+.bu-cluster-brand {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+}
+.bu-cluster-face {
+  width: 46px;
+  height: 46px;
+  padding: 2.5px;
+  border-radius: 999px;
+  object-fit: cover;
+  background: var(--color-black);
+  color: var(--color-white);
+  box-shadow: 0 0 0 2.5px var(--color-volt);
+  font-weight: 800;
+  font-size: 14px;
+  filter: grayscale(1) contrast(1.06);
+}
+.bu-cluster-brand {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  background: var(--color-volt);
+  color: var(--color-black);
+  box-shadow: 0 0 0 2.5px var(--color-black);
+  font-weight: 900;
+  font-stretch: 112%;
+  font-size: 14.5px;
+  letter-spacing: -0.03em;
+}
+/* the one behind: smaller, to the right, stepping back */
+.bu-cluster-face[data-back="true"],
+.bu-cluster-brand[data-back="true"] {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  width: 36px;
+  height: 36px;
+  margin-top: -18px;
+  opacity: 0.6;
+  font-size: 0;
+}
+.bu-cluster-brand[data-back="true"] {
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+  border-radius: 10px;
+}
+.bu-cluster[data-family="people"] .bu-cluster-count,
+.bu-cluster[data-family="partner"] .bu-cluster-count {
+  position: absolute;
+  right: -5px;
+  top: -8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-volt);
+  color: var(--color-black);
+  box-shadow: 0 0 0 2px var(--color-black);
+  font-size: 12px;
+}
+.bu-cluster[data-family="partner"] .bu-cluster-count {
+  background: var(--color-black);
+  color: var(--color-volt);
+  box-shadow: 0 0 0 1.5px var(--color-volt);
 }
 
+/* from far away everything is drawn a little smaller, so pins crowd each other less */
+.bu-map[data-zoom="far"] .maplibregl-marker > .bu-pin,
+.bu-map[data-zoom="far"] .maplibregl-marker > .bu-cluster {
+  scale: 0.84;
+}
+
+/* -- the visitor */
 .bu-pin-me {
   position: relative;
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  background: var(--color-sky);
-  border: 3px solid var(--color-paper);
-  box-shadow: 0 2px 8px rgb(14 11 31 / 0.35);
+  background: var(--color-volt);
+  border: 3px solid var(--color-white);
 }
 .bu-pin-me::after {
   content: "";
   position: absolute;
   inset: -3px;
   border-radius: 999px;
-  background: var(--color-sky);
+  background: var(--color-volt);
   opacity: 0;
   animation: bu-ring 2s var(--ease-out-soft) infinite;
 }
 
+/* -- the sheet that opens on a pin. On phones a bottom sheet that rests at a peek height
+   and expands under the finger (the component moves it with a transform); from tablet up
+   a side panel. */
+.bu-sheet-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: var(--color-scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 320ms var(--ease-out-soft);
+}
+.bu-sheet-scrim[data-on="true"] {
+  pointer-events: auto;
+}
+.bu-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  border-radius: 28px 28px 0 0;
+  background: var(--color-paper);
+  box-shadow: 0 -1px 0 var(--color-line2);
+  transform: translateY(100%);
+  transition: transform 420ms var(--ease-out-soft);
+  will-change: transform;
+}
+.bu-sheet[data-dragging="true"],
+.bu-sheet-scrim[data-dragging="true"] {
+  transition: none;
+}
+.bu-sheet-grip {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.bu-sheet-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 26px;
+  border: 0;
+  padding: 0;
+  background: none;
+  cursor: grab;
+}
+.bu-sheet-handle::before {
+  content: "";
+  width: 40px;
+  height: 4.5px;
+  border-radius: 999px;
+  background: var(--color-line2);
+  transition: background-color 160ms, transform 240ms var(--ease-spring);
+}
+.bu-sheet-handle:hover::before,
+.bu-sheet[data-dragging="true"] .bu-sheet-handle::before {
+  background: var(--color-muted);
+  transform: scaleX(1.15);
+}
+.bu-sheet-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.bu-sheet[data-snap="full"] .bu-sheet-body {
+  overflow-y: auto;
+}
+@media (min-width: 768px) {
+  .bu-sheet-scrim {
+    display: none;
+  }
+  .bu-sheet {
+    left: 20px;
+    right: auto;
+    top: 172px;
+    bottom: auto;
+    width: 396px;
+    height: auto !important;
+    max-height: calc(100% - 192px);
+    border-radius: 28px;
+    box-shadow: 0 0 0 1px var(--color-line2);
+    /* the component's own transform is for the bottom sheet: the panel slides with `translate` */
+    transform: none !important;
+    animation: bu-panel-in 340ms var(--ease-out-soft) backwards;
+    transition: translate 240ms var(--ease-in-out-soft), opacity 200ms ease-out;
+  }
+  .bu-sheet[data-open="false"] {
+    translate: -18px 0;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .bu-sheet-grip {
+    touch-action: auto;
+    user-select: auto;
+    -webkit-user-select: auto;
+  }
+  .bu-sheet-handle {
+    display: none;
+  }
+  .bu-sheet-body,
+  .bu-sheet[data-snap="full"] .bu-sheet-body {
+    overflow-y: auto;
+  }
+}
+/* a wide but short window (a phone held sideways): the panel takes the height there is, over the filters */
+@media (min-width: 768px) and (max-height: 640px) {
+  .bu-sheet {
+    top: 12px;
+    max-height: calc(100% - 24px);
+  }
+}
+
+/* ---------- splash ---------- */
+
+.bu-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-black);
+  pointer-events: none;
+  animation: bu-splash-out 460ms var(--ease-in-out-soft) 1700ms both;
+}
+html[data-splash="seen"] .bu-splash {
+  display: none;
+}
+.bu-splash-glow {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgb(194 245 63 / 0.22), transparent);
+  animation: bu-fade 900ms ease-out both;
+}
+.bu-splash-word {
+  animation: bu-fade-up 520ms var(--ease-out-soft) 760ms both;
+}
+.bu-splash > svg {
+  position: relative;
+  filter: drop-shadow(0 0 34px rgb(194 245 63 / 0.35));
+}
+
+/* ---------- logo reveal ---------- */
+
+.bu-logo-reveal .bu-logo-b {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: bu-scale-in 620ms var(--ease-spring) 80ms both;
+}
+.bu-logo-reveal .bu-logo-arc {
+  stroke-dasharray: 100;
+  --len: 100;
+  animation: bu-draw 700ms var(--ease-in-out-soft) 520ms both;
+}
+.bu-logo-reveal .bu-logo-tip {
+  animation: bu-fade 240ms ease-out 1120ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .bu-splash {
+    animation: bu-fade 1ms linear 600ms reverse both !important;
+  }
   *,
   *::before,
   *::after {

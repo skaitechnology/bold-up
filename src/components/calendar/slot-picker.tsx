@@ -44,6 +44,7 @@ type Props = {
 const WEEK_PREVIEW = 3;
 const PARTS: DayPart[] = ["morning", "afternoon", "evening"];
 
+/** One start time. The chosen one is the only volt thing in the picker. */
 function TimeChip({ slot, active, locale, onSelect }: { slot: string; active: boolean; locale: Locale; onSelect: (slot: string) => void }) {
   return (
     <button
@@ -52,8 +53,8 @@ function TimeChip({ slot, active, locale, onSelect }: { slot: string; active: bo
       onClick={() => onSelect(slot)}
       data-testid="slot"
       className={clsx(
-        "press h-10 min-w-0 rounded-xl border text-[13.5px] font-semibold tabular",
-        active ? "border-transparent bg-bold text-white shadow-glow" : "border-line2 bg-paper text-ink hover:border-flame-strong hover:text-flame-strong",
+        "h-11 min-w-0 rounded-[14px] text-[14px] font-semibold tabular transition-[background-color,color,transform] duration-150 ease-out-soft active:scale-95",
+        active ? "bg-volt text-black" : "bg-sand2 text-ink hover:bg-line2",
       )}
     >
       {formatTime(slot, locale)}
@@ -63,7 +64,8 @@ function TimeChip({ slot, active, locale, onSelect }: { slot: string; active: bo
 
 /**
  * Where a session can start, shown by day, by week or by month. The week comes first:
- * seven days with their first free times, so a slot is one tap away.
+ * seven days with their first free times, so a slot is one tap away. Everything here is
+ * local state: a day or a time answers the tap at once, nothing waits for the network.
  */
 export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props) {
   const { t, locale } = useI18n();
@@ -95,13 +97,13 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
   const jump = nextFree ?? nextDayWith(byDay.keys(), today);
 
   const emptyPeriod = (message: string) => (
-    <div className="flex flex-col items-start gap-3 rounded-2xl bg-sand px-4 py-4">
+    <div className="flex flex-col items-start gap-3 rounded-[20px] bg-sand px-4 py-4">
       <p className="text-[14px] text-muted">{message}</p>
       {jump && !(jump >= range.from && jump <= range.to) ? (
         <button
           type="button"
           onClick={() => onDay(jump)}
-          className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper hover:bg-ink3"
+          className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-black hover:bg-ink3"
           data-testid="next-available"
         >
           {c.slots.nextAvailable}
@@ -116,13 +118,13 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
     const times = timesOf(key);
     if (times.length === 0) return emptyPeriod(c.slots.noneDay);
     return (
-      <div className="space-y-3">
+      <div className="space-y-3.5">
         {PARTS.map((part) => {
           const list = times.filter((slot) => dayPartOf(slot) === part);
           if (list.length === 0) return null;
           return (
             <div key={part}>
-              <p className="eyebrow mb-1.5 text-faint">{c.slots.parts[part]}</p>
+              <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-faint">{c.slots.parts[part]}</p>
               <div className="grid grid-cols-4 gap-1.5">
                 {list.map((slot) => (
                   <TimeChip key={slot} slot={slot} active={slot === startsAt} locale={locale} onSelect={onSlot} />
@@ -138,7 +140,7 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
   const hint = view === "week" && today >= range.from && today <= range.to ? c.thisWeek : view === "day" && cursor === today ? c.today : null;
 
   return (
-    <div className="space-y-3.5" data-testid="slot-picker" data-view={view}>
+    <div className="space-y-4" data-testid="slot-picker" data-view={view}>
       <ViewSwitch value={view} onChange={setView} />
       <PeriodNav
         view={view}
@@ -153,7 +155,7 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
       {/* ------------------------------------------------ week: seven days, their first times in view */}
       {view === "week" ? (
         <div key={range.from} className="animate-fade">
-          <ul className="space-y-1">
+          <ul className="space-y-0.5">
             {/* days already gone are left out: this week starts today */}
             {weekDays(cursor)
               .filter(inRange)
@@ -161,8 +163,8 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                 const times = timesOf(key);
                 if (times.length === 0) {
                   return (
-                    <li key={key} className="flex h-8 items-center gap-2.5 px-1.5 text-[13px] text-faint" data-day={key}>
-                      <span className="w-[50px] shrink-0 text-center text-[11.5px] font-semibold uppercase tracking-wide">
+                    <li key={key} className="flex h-9 items-center gap-3 px-1.5 text-[13px] text-faint" data-day={key}>
+                      <span className="w-[50px] shrink-0 text-center text-[11px] font-semibold uppercase tracking-wide">
                         {weekdayShort(key, locale)} {dayNumber(key)}
                       </span>
                       <span className="truncate">{c.slots.count(0)}</span>
@@ -175,11 +177,7 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                 const shown = open || times.length <= WEEK_PREVIEW + 1 ? times : times.slice(0, WEEK_PREVIEW);
                 const hidden = times.length - shown.length;
                 return (
-                  <li
-                    key={key}
-                    className={clsx("flex gap-2.5 rounded-[18px] p-1.5 transition-colors duration-300", active ? "bg-flame-soft" : "bg-transparent")}
-                    data-day={key}
-                  >
+                  <li key={key} className={clsx("flex gap-3 rounded-[20px] p-1.5 transition-colors duration-200", active ? "bg-sand" : "bg-transparent")} data-day={key}>
                     <button
                       type="button"
                       aria-pressed={active}
@@ -187,13 +185,13 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                       onClick={() => onDay(key)}
                       data-testid="day-available"
                       className={clsx(
-                        "press relative flex h-[52px] w-[50px] shrink-0 flex-col items-center justify-center rounded-2xl text-center",
-                        active ? "bg-bold text-white shadow-glow" : "border border-line2 bg-paper text-ink hover:border-flame-strong",
+                        "relative flex h-[52px] w-[50px] shrink-0 flex-col items-center justify-center rounded-[16px] text-center transition-[background-color,color,transform] duration-150 ease-out-soft active:scale-95",
+                        active ? "bg-ink text-black" : "bg-sand text-ink hover:bg-sand2",
                       )}
                     >
-                      <span className="text-[10.5px] font-semibold uppercase tracking-wide">{weekdayShort(key, locale)}</span>
-                      <span className="mt-0.5 text-[17px] font-semibold leading-none tabular">{dayNumber(key)}</span>
-                      {key === today ? <span aria-hidden className={clsx("absolute bottom-1 h-1 w-1 rounded-full", active ? "bg-white" : "bg-flame")} /> : null}
+                      <span className="text-[10px] font-semibold uppercase tracking-[0.08em] opacity-70">{weekdayShort(key, locale)}</span>
+                      <span className="stat mt-0.5 text-[19px]">{dayNumber(key)}</span>
+                      {key === today ? <span aria-hidden className={clsx("absolute bottom-1 h-1 w-1 rounded-full", active ? "bg-black" : "bg-volt")} /> : null}
                     </button>
                     <div className="grid min-w-0 flex-1 grid-cols-4 content-center gap-1.5">
                       {shown.map((slot) => (
@@ -204,7 +202,7 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                           type="button"
                           onClick={() => onDay(key)}
                           aria-label={c.slots.moreLabel(hidden, dayLabel(key, locale))}
-                          className="press h-10 min-w-0 rounded-xl bg-sand2 text-[13px] font-semibold tabular text-ink2 hover:bg-line"
+                          className="press h-11 min-w-0 rounded-[14px] border border-dashed border-line2 text-[13px] font-semibold tabular text-muted hover:border-ink hover:text-ink"
                           data-testid="slot-more"
                         >
                           {c.slots.more(hidden)}
@@ -228,11 +226,11 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
 
       {/* ------------------------------------------------ month: which days are free, then that day's times */}
       {view === "month" ? (
-        <div key={range.from} className="animate-fade space-y-3.5">
+        <div key={range.from} className="animate-fade space-y-4">
           <div>
-            <div className="grid grid-cols-7 gap-1 pb-1" aria-hidden>
+            <div className="grid grid-cols-7 gap-1 pb-1.5" aria-hidden>
               {weekDays(cursor).map((key) => (
-                <span key={key} className="text-center text-[11px] font-semibold uppercase text-faint">
+                <span key={key} className="text-center text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
                   {weekdayNarrow(key, locale)}
                 </span>
               ))}
@@ -256,24 +254,20 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                       onClick={() => onDay(key)}
                       data-testid={available ? "day-available" : undefined}
                       className={clsx(
-                        "press relative flex h-11 min-w-0 flex-col items-center justify-center rounded-xl text-[14px] tabular",
+                        "relative flex h-11 min-w-0 flex-col items-center justify-center rounded-[14px] text-[14px] tabular transition-[background-color,color,transform] duration-150 ease-out-soft enabled:active:scale-95",
                         !inMonth && "invisible",
-                        active
-                          ? "bg-bold font-semibold text-white shadow-glow"
-                          : available
-                            ? "border border-line2 bg-paper font-semibold text-ink hover:border-flame-strong"
-                            : "text-faint disabled:cursor-default",
-                        key === today && !active && "ring-1 ring-inset ring-ink/25",
+                        active ? "bg-ink font-bold text-black" : available ? "bg-sand font-semibold text-ink hover:bg-sand2" : "text-faint disabled:cursor-default",
+                        key === today && !active && "ring-1 ring-inset ring-line2",
                       )}
                     >
                       {dayNumber(key)}
-                      {available ? <span aria-hidden className={clsx("absolute bottom-1.5 h-1 w-1 rounded-full", active ? "bg-white" : "bg-flame")} /> : null}
+                      {available ? <span aria-hidden className={clsx("absolute bottom-1.5 h-1 w-1 rounded-full", active ? "bg-black" : "bg-volt")} /> : null}
                     </button>
                   );
                 })}
             </div>
-            <p className="mt-2 flex items-center gap-1.5 text-[11.5px] text-faint">
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-flame" />
+            <p className="mt-2.5 flex items-center gap-1.5 text-[11.5px] text-faint">
+              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-volt" />
               {c.slots.legend} · {c.slots.horizon(BOOKING_HORIZON_DAYS)}
             </p>
           </div>
@@ -283,7 +277,7 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
             emptyPeriod(c.slots.noneMonth)
           ) : (
             <div data-day={cursor}>
-              <p className="mb-2 text-[13px] font-semibold text-ink">{c.slots.timesOf(dayLabel(cursor, locale))}</p>
+              <p className="mb-2.5 text-[13px] font-semibold text-ink">{c.slots.timesOf(dayLabel(cursor, locale))}</p>
               {dayTimes(cursor)}
             </div>
           )}

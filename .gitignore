@@ -24,3 +24,6 @@ tests/e2e/.auth
 # misc
 .DS_Store
 *.log
+
+# screenshots taken while developing (scripts/dev/shot.cjs)
+.shots

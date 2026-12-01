@@ -18,7 +18,9 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
   if (!active) notFound();
   const conversations = await listConversations(user.id);
   return (
-    <div className="mx-auto max-w-[1180px] px-4 py-4 md:px-8 md:py-8">
+    // on phones the conversation takes the whole screen between the header and the tab bar
+    <div className="mx-auto max-w-[1180px] md:px-8 md:py-8">
+      <h1 className="sr-only">{t.account.messages.title}</h1>
       <MessagesScreen
         basePath="/messages"
         conversations={conversations}
@@ -27,7 +29,7 @@ export default async function ConversationPage({ params }: { params: Promise<{ i
         t={t}
         locale={locale}
         emptyText={t.account.messages.emptyText}
-        heightClass="h-[calc(100dvh-64px-60px-32px-env(safe-area-inset-bottom))] md:h-[calc(100dvh-72px-64px)]"
+        heightClass="h-[calc(100dvh-64px-62px-env(safe-area-inset-bottom))] md:h-[calc(100dvh-72px-64px)]"
       />
     </div>
   );

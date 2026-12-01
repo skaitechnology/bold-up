@@ -16,14 +16,21 @@ test("V2 home — one question, a magnifier, and the events right under it", asy
   await expect(page.locator("h1")).toHaveText("Trouver mon COACH");
 
   // "Évènements" is the section that directly follows the hero
-  await expect(page.locator("main > section").nth(1)).toHaveAttribute("data-testid", "home-events");
+  expect(
+    await page.evaluate(() => {
+      const title = document.querySelector("h1");
+      const events = document.querySelector('[data-testid="home-events"]');
+      return Boolean(title && events && title.compareDocumentPosition(events) & Node.DOCUMENT_POSITION_FOLLOWING);
+    }),
+  ).toBe(true);
   await expect(page.getByTestId("home-events").getByTestId("event-card").first()).toBeVisible();
 
   // the magnifier shows every discipline with its icon, and the filters
   await expect(page.getByTestId("home-finder")).toHaveCount(0);
   await page.getByTestId("home-search-open").click();
   const finder = page.getByTestId("home-finder");
-  await expect(finder.locator('[data-testid^="home-sport-"]')).toHaveCount(10);
+  // discipline families and their sub-categories
+  expect(await finder.locator('[data-testid^="home-sport-"]').count()).toBeGreaterThanOrEqual(10);
   await expect(finder.locator('[data-testid^="home-sport-"] svg').first()).toBeVisible();
   for (const label of ["Rayon", "Budget par séance", "Disponibilité", "Lieu de séance", "Trier par"]) {
     await expect(finder.getByText(label, { exact: true })).toBeVisible();

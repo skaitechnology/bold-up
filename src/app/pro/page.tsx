@@ -1,62 +1,60 @@
 import Link from "next/link";
 import {
+  Activity,
   ArrowRight,
-  CalendarDays,
+  Bell,
   Check,
   ChevronRight,
-  Clock,
   ExternalLink,
-  FileCheck2,
-  Inbox,
+  Hourglass,
   Lock,
+  MessageCircle,
   MessageSquareWarning,
-  PencilLine,
   ShieldCheck,
+  TrendingUp,
   type LucideIcon,
 } from "lucide-react";
-import { BookingCard } from "@/components/booking/booking-card";
 import { ShareButton } from "@/components/coach/share-button";
-import { SubmitProfileButton, VisibilityToggle } from "@/components/pro/dashboard-actions";
-import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { AvailabilitySwitch, SubmitProfileButton } from "@/components/pro/dashboard-actions";
+import { ImprintButton, ImprintLegend } from "@/components/pro/imprint";
+import { RequestRow } from "@/components/pro/request-row";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { Card, ProgressRing } from "@/components/ui/misc";
+import { Avatar } from "@/components/ui/misc";
+import { ActivityRing, CountUp } from "@/components/ui/motion";
 import { requireCoach } from "@/lib/auth/session";
+import { startOfWeek } from "@/lib/calendar";
 import { listBookings } from "@/lib/data/bookings";
 import { getChecklist, getOwnCoach } from "@/lib/data/pro";
-import {
-  CHECKLIST_KEYS,
-  CHECKLIST_LINKS,
-  canSubmitProfile,
-  completionPercent,
-  isChecklistComplete,
-  nextChecklistStep,
-  type VerificationStatus,
-} from "@/lib/domain";
+import { getShellData } from "@/lib/data/shell";
+import { CHECKLIST_KEYS, CHECKLIST_LINKS, canSubmitProfile, completionPercent, estimateEarnings, isChecklistComplete, nextChecklistStep } from "@/lib/domain";
 import { siteUrl } from "@/lib/env";
-import { firstName, formatDayLong, formatDayShort, formatDuration, formatTime, parisDateKey } from "@/lib/format";
+import { addDaysToKey, firstName, formatDayLong, formatDayShort, formatDuration, formatPrice, formatTime, parisDateKey } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 
-const STATUS_TONES: Record<VerificationStatus, BadgeTone> = {
-  draft: "glass",
-  awaiting_review: "glass",
-  changes_requested: "warn",
-  approved: "gold",
-  rejected: "danger",
-  suspended: "danger",
-};
+function SectionTitle({ title, href, link }: { title: string; href?: string; link?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <h2 className="display text-[22px] text-ink md:text-[26px]">{title}</h2>
+      {href && link ? (
+        <Link href={href} className="inline-flex shrink-0 items-center gap-0.5 text-[13.5px] font-semibold text-ink2 underline-offset-4 hover:text-ink hover:underline">
+          {link}
+          <ChevronRight size={15} aria-hidden />
+        </Link>
+      ) : null}
+    </div>
+  );
+}
 
 export default async function ProDashboardPage() {
   const user = await requireCoach();
-  const [{ t, locale }, coach, checklist, bookings] = await Promise.all([
-    getI18n(),
-    getOwnCoach(user.id),
-    getChecklist(user.id),
-    listBookings("coach", user.id),
-  ]);
+  const [{ t, locale }, coach, checklist, bookings, shell] = await Promise.all([getI18n(), getOwnCoach(user.id), getChecklist(user.id), listBookings("coach", user.id), getShellData()]);
   if (!coach) return null;
 
   const d = t.pro.dashboard;
+  const h = t.pro.home;
   const status = coach.verification_status;
+  const approved = status === "approved";
   const percent = completionPercent(checklist);
   const complete = isChecklistComplete(checklist);
   const nextStep = nextChecklistStep(checklist);
@@ -66,248 +64,314 @@ export default async function ProDashboardPage() {
 
   const now = new Date();
   const todayKey = parisDateKey(now);
+  const weekStart = startOfWeek(todayKey);
+  const weekEnd = addDaysToKey(weekStart, 6);
   const pending = bookings.filter((booking) => booking.status === "requested" && new Date(booking.starts_at) > now);
-  const upcoming = bookings.filter((booking) => booking.status === "accepted" && new Date(booking.ends_at) > now);
-  const today = upcoming.filter((booking) => parisDateKey(booking.starts_at) === todayKey);
-  const completed = bookings.filter((booking) => booking.status === "completed").length;
+  const held = bookings.filter((booking) => booking.status === "accepted" || booking.status === "completed");
+  const today = held.filter((booking) => parisDateKey(booking.starts_at) === todayKey);
+  const next = held.find((booking) => booking.status === "accepted" && new Date(booking.starts_at) > now && parisDateKey(booking.starts_at) !== todayKey);
+  const week = held.filter((booking) => {
+    const key = parisDateKey(booking.starts_at);
+    return key >= weekStart && key <= weekEnd;
+  });
+  const todayNet = estimateEarnings(today).netCents;
+  const policy = { freeHours: coach.cancel_free_hours, feePct: coach.cancel_fee_pct };
 
-  const copy =
-    status === "approved"
-      ? coach.is_published
-        ? d.status.approved
-        : d.status.hidden
-      : status === "draft"
-        ? complete
-          ? d.status.ready
-          : { title: d.status.draft.title, text: d.status.draft.text(percent) }
-        : d.status[status];
+  const copy = approved
+    ? coach.is_published
+      ? d.status.approved
+      : d.status.hidden
+    : status === "draft"
+      ? complete
+        ? d.status.ready
+        : { title: d.status.draft.title, text: d.status.draft.text(percent) }
+      : d.status[status];
   const systemNote = coach.review_note && coach.review_note in d.systemNotes ? d.systemNotes[coach.review_note as keyof typeof d.systemNotes] : coach.review_note;
   const publicUrl = `${siteUrl()}/coach/${coach.slug}`;
 
-  const stats: { label: string; value: string; icon: LucideIcon; href: string }[] = [
-    { label: d.stats.pending, value: String(pending.length), icon: Inbox, href: "/pro/demandes" },
-    { label: d.stats.upcoming, value: String(upcoming.length), icon: CalendarDays, href: "/pro/agenda" },
-    { label: d.stats.completed, value: String(completed), icon: Check, href: "/pro/demandes?vue=historique" },
-    { label: d.stats.completion, value: `${percent} %`, icon: FileCheck2, href: "/pro/profil" },
+  const shortcuts: { href: string; label: string; text: string; icon: LucideIcon; count?: number; soon?: boolean; testId: string }[] = [
+    { href: "/pro/messages", label: t.pro.shell.messages, text: h.messagesText(shell.unreadMessages), icon: MessageCircle, count: shell.unreadMessages, testId: "shortcut-messages" },
+    { href: "/pro/notifications", label: t.pro.shell.notifications, text: h.notificationsText(shell.unreadNotifications), icon: Bell, count: shell.unreadNotifications, testId: "shortcut-notifications" },
+    { href: "/pro/profil?vue=revenus", label: h.revenue, text: h.revenueText, icon: TrendingUp, testId: "shortcut-revenue" },
+    { href: "/pro/suivi", label: t.pro.shell.tracking, text: h.trackingText, icon: Activity, soon: true, testId: "shortcut-tracking" },
   ];
-  const quick: { label: string; href: string; icon: LucideIcon }[] = [
-    { label: d.quick.editProfile, href: "/pro/profil", icon: PencilLine },
-    { label: d.quick.documents, href: "/pro/documents", icon: FileCheck2 },
-    { label: d.quick.availability, href: "/pro/agenda?vue=disponibilites", icon: Clock },
-    { label: d.quick.publicProfile, href: `/coach/${coach.slug}`, icon: ExternalLink },
-    { label: d.quick.requests, href: "/pro/demandes", icon: Inbox },
-  ];
+
+  const sessionRow = (booking: (typeof held)[number], withDay: boolean) => (
+    <li key={booking.id} className="flex items-center gap-3.5 py-4" data-testid="today-session">
+      <div className="w-[62px] shrink-0">
+        <p className="stat text-[21px] text-ink">{formatTime(booking.starts_at, locale)}</p>
+        <p className="mt-1 text-[12px] capitalize-first tabular text-muted">{withDay ? formatDayShort(booking.starts_at, locale) : formatDuration(booking.duration_min)}</p>
+      </div>
+      <Avatar name={booking.customer.name} size={42} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15.5px] font-semibold text-ink">{booking.customer.name}</p>
+        <p className="truncate text-[13px] text-muted">
+          <span className={booking.status === "completed" ? "sm:hidden" : "text-volt sm:hidden"}>{booking.status === "completed" ? h.done : h.confirmed} · </span>
+          {booking.service_name} · {t.common.locations[booking.location_kind]}
+        </p>
+      </div>
+      <Badge tone={booking.status === "completed" ? "neutral" : "success"} size="sm" className="max-sm:hidden">
+        {booking.status === "completed" ? h.done : h.confirmed}
+      </Badge>
+      <ImprintButton clientId={booking.customer.id} clientName={booking.customer.name} policy={policy} />
+    </li>
+  );
 
   return (
-    <div className="space-y-6 md:space-y-8">
-      <header>
-        <h1 className="display text-[30px] text-ink md:text-[42px]" data-testid="pro-greeting">
-          {firstVisit ? d.welcome(name) : d.hello(name)}
-        </h1>
-        <p className="mt-2 text-[15px] capitalize-first text-muted">{d.today(formatDayLong(now, locale))}</p>
+    <div>
+      {/* ------------------------------------------------ greeting */}
+      <header className="flex flex-col gap-1 md:flex-row md:items-end md:justify-between md:gap-6">
+        <div className="min-w-0">
+          <p className="text-[15px] font-medium text-muted" data-testid="pro-greeting">
+            {firstVisit ? d.welcome(name) : d.hello(name)}
+          </p>
+          <h1 className="display mt-2 text-[36px] text-ink md:text-[54px]">{h.title}</h1>
+        </div>
+        <p className="mt-1 shrink-0 text-[14px] capitalize-first text-muted md:mb-2 md:mt-0">{formatDayLong(now, locale)}</p>
       </header>
 
-      {/* ------------------------------------------------ status */}
-      <section className="on-dark relative overflow-hidden rounded-[28px] bg-ink p-6 text-paper md:p-9" data-testid="status-card" data-status={status}>
-        <div aria-hidden className="absolute -right-24 -top-24 h-72 w-72 rounded-full bg-gold/15 blur-3xl" />
-        <div className="relative flex flex-col gap-7 md:flex-row md:items-center md:justify-between">
-          <div className="min-w-0 max-w-xl">
-            <Badge tone={STATUS_TONES[status]} icon={status === "approved" ? ShieldCheck : undefined}>
-              {t.common.verificationStatus[status]}
-            </Badge>
-            <h2 className="display mt-4 text-[26px] md:text-[34px]">{copy.title}</h2>
-            <p className="mt-3 text-[15.5px] leading-relaxed text-white/75" data-testid="status-text">
-              {copy.text}
-            </p>
+      {approved ? (
+        <>
+          {/* ------------------------------------------------ availability */}
+          <section className="mt-8 border-y border-line py-5">
+            <AvailabilitySwitch accepting={coach.accepting_bookings} />
+          </section>
 
-            {systemNote && status !== "approved" ? (
-              <div className="mt-5 flex gap-3 rounded-2xl bg-white/10 px-4 py-3.5 text-[14px] leading-relaxed">
-                <MessageSquareWarning size={18} className="mt-0.5 shrink-0 text-gold" aria-hidden />
-                <div>
-                  <p className="font-semibold">{d.reviewNote}</p>
-                  <p className="mt-0.5 text-white/80" data-testid="review-note">
-                    {systemNote}
-                  </p>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="mt-6 flex flex-wrap items-center gap-3">
-              {canSubmit && complete ? (
-                <SubmitProfileButton label={status === "draft" ? d.submit : d.resubmit} variant="inverse" />
-              ) : canSubmit && nextStep ? (
-                <ButtonLink href={CHECKLIST_LINKS[nextStep]} variant="inverse" size="lg" iconRight={ArrowRight} data-testid="next-step">
-                  {d.checklist[nextStep]}
-                </ButtonLink>
-              ) : status === "approved" ? (
-                <>
-                  <ButtonLink href={`/coach/${coach.slug}`} variant="inverse" size="lg" iconRight={ExternalLink}>
-                    {t.pro.nav.publicProfile}
-                  </ButtonLink>
-                </>
-              ) : null}
+          {/* ------------------------------------------------ the day in three figures (real counts) */}
+          <dl className="stagger grid grid-cols-3 divide-x divide-line border-b border-line py-6" data-testid="today-stats">
+            <div className="pr-3">
+              <dd className="stat text-[clamp(30px,10vw,40px)] text-ink md:text-[58px]">
+                <CountUp value={today.length} locale={locale} />
+              </dd>
+              <dt className="mt-2 text-[12.5px] leading-snug text-muted">{h.stats.sessions}</dt>
             </div>
-          </div>
-
-          {status !== "approved" ? (
-            <div className="flex shrink-0 items-center gap-4 md:flex-col md:gap-3">
-              <ProgressRing value={percent} size={132} stroke={10}>
-                <span className="text-[30px] font-semibold tabular" data-testid="completion-percent">
-                  {percent}
-                  <span className="text-[16px] text-white/60"> %</span>
-                </span>
-              </ProgressRing>
-              <p className="text-[13px] text-white/60">{d.completion}</p>
+            <div className="px-3 md:px-6">
+              <dd className={pending.length ? "stat text-[clamp(30px,10vw,40px)] text-volt md:text-[58px]" : "stat text-[clamp(30px,10vw,40px)] text-ink md:text-[58px]"}>
+                <CountUp value={pending.length} locale={locale} />
+              </dd>
+              <dt className="mt-2 text-[12.5px] leading-snug text-muted">{h.stats.pending}</dt>
             </div>
-          ) : null}
-        </div>
-
-        {status === "approved" ? (
-          <div className="relative mt-8 grid gap-4 border-t border-white/12 pt-6 md:grid-cols-[1fr_auto] md:items-center">
-            <div className="min-w-0">
-              <p className="text-[14px] font-semibold">{d.shareTitle}</p>
-              <p className="mt-1 truncate text-[13.5px] text-white/60" data-testid="public-url">
-                {publicUrl.replace(/^https?:\/\//, "")}
-              </p>
+            <div className="pl-3 md:pl-6">
+              <dd className="stat whitespace-nowrap text-[clamp(30px,10vw,40px)] text-ink md:text-[58px]">
+                <CountUp value={Math.round(todayNet / 100)} locale={locale} />
+                <span className="ml-1 text-[0.5em] text-muted">€</span>
+              </dd>
+              <dt className="mt-2 text-[12.5px] leading-snug text-muted">
+                {h.stats.net}
+                <span className="block text-faint">{h.estimate}</span>
+              </dt>
             </div>
-            <ShareButton url={publicUrl} title={coach.display_name} variant="full" />
-          </div>
-        ) : null}
-      </section>
-
-      {status === "approved" ? (
-        <Card className="px-5 py-4">
-          <VisibilityToggle published={coach.is_published} />
-        </Card>
+          </dl>
+        </>
       ) : null}
 
-      {/* ------------------------------------------------ stats (real counts) */}
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {stats.map((stat) => (
-          <li key={stat.label}>
-            <Link href={stat.href} className="press block rounded-[22px] border border-line bg-paper p-4 hover:border-line2 md:p-5">
-              <stat.icon size={18} aria-hidden className="text-muted" />
-              <p className="mt-3 text-[30px] font-semibold leading-none tabular text-ink">{stat.value}</p>
-              <p className="mt-1.5 text-[13px] text-muted">{stat.label}</p>
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-9 grid grid-cols-1 gap-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-14">
+        <div className="min-w-0 space-y-12">
+          {!approved ? (
+            /* ------------------------------------------------ profile and verification status */
+            <section className="relative overflow-hidden rounded-[28px] border border-line bg-night p-6 md:p-9" data-testid="status-card" data-status={status}>
+              <div className="flex flex-col gap-7 md:flex-row md:items-center md:justify-between">
+                <div className="min-w-0 max-w-xl">
+                  <Badge tone={status === "rejected" || status === "suspended" ? "danger" : "outline"} icon={status === "awaiting_review" ? Hourglass : undefined}>
+                    {t.common.verificationStatus[status]}
+                  </Badge>
+                  <h2 className="display mt-4 text-[28px] text-ink md:text-[36px]">{copy.title}</h2>
+                  <p className="mt-3 text-[15.5px] leading-relaxed text-ink2" data-testid="status-text">
+                    {copy.text}
+                  </p>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-8">
-        <div className="min-w-0 space-y-6 md:space-y-8">
-          {/* requests */}
+                  {systemNote ? (
+                    <div className="mt-5 flex gap-3 rounded-2xl bg-sand2 px-4 py-3.5 text-[14px] leading-relaxed">
+                      <MessageSquareWarning size={18} className="mt-0.5 shrink-0 text-volt" aria-hidden />
+                      <div>
+                        <p className="font-semibold text-ink">{d.reviewNote}</p>
+                        <p className="mt-0.5 text-ink2" data-testid="review-note">
+                          {systemNote}
+                        </p>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    {canSubmit && complete ? (
+                      <SubmitProfileButton label={status === "draft" ? d.submit : d.resubmit} variant="accent" />
+                    ) : canSubmit && firstVisit ? (
+                      <ButtonLink href="/pro/bienvenue" variant="accent" size="lg" iconRight={ArrowRight} data-testid="next-step">
+                        {percent === 0 ? h.startOnboarding : h.continueOnboarding}
+                      </ButtonLink>
+                    ) : canSubmit && nextStep ? (
+                      <>
+                        <ButtonLink href={CHECKLIST_LINKS[nextStep]} variant="accent" size="lg" iconRight={ArrowRight} data-testid="next-step">
+                          {d.checklist[nextStep]}
+                        </ButtonLink>
+                        <ButtonLink href="/pro/bienvenue" variant="ghost" size="lg">
+                          {h.fixApplication}
+                        </ButtonLink>
+                      </>
+                    ) : status === "awaiting_review" ? (
+                      <ButtonLink href="/pro/bienvenue" variant="secondary" size="lg" iconRight={ArrowRight}>
+                        {h.followReview}
+                      </ButtonLink>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-4 md:flex-col md:gap-3">
+                  <ActivityRing value={percent} max={100} size={132} stroke={10} label={`${d.completion} : ${percent} %`}>
+                    <span className="stat text-[34px] text-ink" data-testid="completion-percent">
+                      {percent}
+                      <span className="text-[16px] text-muted"> %</span>
+                    </span>
+                  </ActivityRing>
+                  <p className="text-[13px] text-muted">{d.completion}</p>
+                </div>
+              </div>
+            </section>
+          ) : null}
+
+          {/* ------------------------------------------------ today's sessions */}
+          {approved ? (
+            <section>
+              <SectionTitle title={h.todayTitle(today.length)} href="/pro/agenda" link={h.agendaLink} />
+              {today.length ? (
+                <>
+                  <ul className="stagger mt-2 divide-y divide-line border-b border-line">{today.map((booking) => sessionRow(booking, false))}</ul>
+                  <ImprintLegend className="mt-4" />
+                </>
+              ) : (
+                <div className="mt-2 border-b border-line pb-1">
+                  <p className="py-5 text-[15px] text-muted">{h.noSession}</p>
+                  {next ? (
+                    <>
+                      <p className="eyebrow text-muted">{h.nextSession}</p>
+                      <ul>{sessionRow(next, true)}</ul>
+                    </>
+                  ) : null}
+                </div>
+              )}
+              {!today.length && next ? <ImprintLegend className="mt-4" /> : null}
+            </section>
+          ) : null}
+
+          {/* ------------------------------------------------ pending requests */}
           <section>
-            <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-[18px] font-semibold tracking-tight text-ink">{d.requestsTitle}</h2>
-              {pending.length ? (
-                <Link href="/pro/demandes" className="inline-flex items-center gap-1 text-[13.5px] font-medium text-ink underline-offset-4 hover:underline">
-                  {t.common.actions.seeAll} <ChevronRight size={15} aria-hidden />
-                </Link>
-              ) : null}
-            </div>
-            {status !== "approved" ? (
-              <p className="flex items-center gap-2.5 rounded-[22px] border border-dashed border-line2 bg-paper/60 px-5 py-6 text-[14.5px] text-muted">
+            <SectionTitle title={h.requestsTitle} href={pending.length ? "/pro/demandes" : undefined} link={h.seeAll} />
+            {!approved ? (
+              <p className="mt-4 flex items-center gap-2.5 text-[14.5px] text-muted">
                 <Lock size={17} aria-hidden className="shrink-0" />
                 {d.bookingsLocked}
               </p>
             ) : pending.length === 0 ? (
-              <p className="rounded-[22px] border border-dashed border-line2 bg-paper/60 px-5 py-6 text-[14.5px] text-muted">{d.noRequests}</p>
+              <p className="mt-4 text-[15px] text-muted">
+                {h.noRequests} <span className="text-ink2">{h.upToDate}</span>
+              </p>
             ) : (
-              <div className="space-y-3">
-                {pending.slice(0, 3).map((booking) => (
-                  <BookingCard key={booking.id} booking={booking} as="coach" />
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* sessions */}
-          <section>
-            <h2 className="mb-3 text-[18px] font-semibold tracking-tight text-ink">{today.length ? d.todayTitle : d.upcomingTitle}</h2>
-            {upcoming.length === 0 ? (
-              <p className="rounded-[22px] border border-dashed border-line2 bg-paper/60 px-5 py-6 text-[14.5px] text-muted">{d.noUpcoming}</p>
-            ) : (
-              <ul className="overflow-hidden rounded-[22px] border border-line bg-paper">
-                {(today.length ? today : upcoming.slice(0, 5)).map((booking) => (
-                  <li key={booking.id} className="flex items-center gap-4 border-t border-line px-5 py-4 first:border-t-0">
-                    <div className="w-[92px] shrink-0">
-                      <p className="text-[16px] font-semibold tabular text-ink">{formatTime(booking.starts_at, locale)}</p>
-                      <p className="text-[12.5px] capitalize-first text-muted">{formatDayShort(booking.starts_at, locale)}</p>
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-[15px] font-medium text-ink">{booking.customer.name}</p>
-                      <p className="truncate text-[13.5px] text-muted">
-                        {booking.service_name} · {formatDuration(booking.duration_min)} · {t.common.locations[booking.location_kind]}
-                      </p>
-                    </div>
-                    <Badge tone="success" size="sm">
-                      {t.pro.agenda.confirmed}
-                    </Badge>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div className="mt-1 border-b border-line">
+                  <RequestRow
+                    request={{
+                      id: pending[0]!.id,
+                      customerName: pending[0]!.customer.name,
+                      line: `${formatDayShort(pending[0]!.starts_at, locale)} · ${formatTime(pending[0]!.starts_at, locale)} · ${pending[0]!.service_name}`,
+                      price: formatPrice(pending[0]!.price_cents, locale),
+                      message: pending[0]!.message,
+                    }}
+                  />
+                </div>
+                {pending.length > 1 ? (
+                  <Link href="/pro/demandes" className="mt-3 inline-flex items-center gap-1 text-[13.5px] font-semibold text-ink2 underline-offset-4 hover:text-ink hover:underline" data-testid="more-requests">
+                    {h.moreRequests(pending.length - 1)}
+                    <ChevronRight size={15} aria-hidden />
+                  </Link>
+                ) : null}
+              </>
             )}
           </section>
         </div>
 
-        <div className="min-w-0 space-y-6">
-          {/* checklist */}
-          <Card className="p-5 md:p-6">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="text-[18px] font-semibold tracking-tight text-ink">{d.checklistTitle}</h2>
-              <span className="text-[13.5px] font-semibold tabular text-ink">{percent} %</span>
-            </div>
-            <p className="mt-1.5 text-[13.5px] leading-snug text-muted">{d.checklistText}</p>
-            <ul className="mt-4 space-y-1" data-testid="checklist">
-              {CHECKLIST_KEYS.map((key) => {
-                const done = checklist[key];
-                return (
-                  <li key={key}>
-                    <Link
-                      href={CHECKLIST_LINKS[key]}
-                      className="group flex items-center gap-3 rounded-2xl px-2 py-2.5 hover:bg-sand"
-                      data-done={done ? "true" : "false"}
-                      data-step={key}
-                    >
-                      <span
-                        className={
-                          done
-                            ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-paper"
-                            : "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 border-line2"
-                        }
-                      >
-                        {done ? <Check size={14} strokeWidth={3} aria-hidden /> : null}
-                      </span>
-                      <span className={done ? "flex-1 text-[14.5px] text-muted line-through decoration-line2" : "flex-1 text-[14.5px] font-medium text-ink"}>
-                        {d.checklist[key]}
-                      </span>
-                      <ChevronRight size={16} aria-hidden className="shrink-0 text-faint group-hover:text-ink" />
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </Card>
+        <aside className="min-w-0 space-y-12">
+          {!approved ? (
+            /* ------------------------------------------------ checklist (computed by the database) */
+            <section>
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="display text-[22px] text-ink">{d.checklistTitle}</h2>
+                <span className="stat shrink-0 whitespace-nowrap text-[18px] text-ink">{percent} %</span>
+              </div>
+              <p className="mt-2 text-[13.5px] leading-snug text-muted">{d.checklistText}</p>
+              <ul className="mt-3 divide-y divide-line border-y border-line" data-testid="checklist">
+                {CHECKLIST_KEYS.map((key) => {
+                  const done = checklist[key];
+                  return (
+                    <li key={key}>
+                      <Link href={CHECKLIST_LINKS[key]} className="group flex items-center gap-3 py-3" data-done={done ? "true" : "false"} data-step={key}>
+                        <span className={done ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sand2 text-volt" : "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-line2"}>
+                          {done ? <Check size={14} strokeWidth={3} aria-hidden /> : null}
+                        </span>
+                        <span className={done ? "flex-1 text-[14.5px] text-muted" : "flex-1 text-[14.5px] font-medium text-ink"}>{d.checklist[key]}</span>
+                        <ChevronRight size={16} aria-hidden className="shrink-0 text-faint group-hover:text-ink" />
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ) : (
+            /* ------------------------------------------------ the week, then the published profile */
+            <section className="rounded-[24px] bg-sand p-5" data-testid="status-card" data-status={status}>
+              <div className="flex items-start gap-3.5">
+                <span className={coach.is_published ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-volt text-black" : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink2"}>
+                  <ShieldCheck size={19} aria-hidden />
+                </span>
+                <div className="min-w-0">
+                  <h2 className="text-[16px] font-semibold leading-snug text-ink">{copy.title}</h2>
+                  <p className="mt-0.5 text-[13.5px] leading-snug text-muted" data-testid="status-text">
+                    {copy.text}
+                  </p>
+                </div>
+              </div>
+              <p className="mt-4 truncate border-t border-line2 pt-4 text-[13px] tabular text-ink2" data-testid="public-url">
+                {publicUrl.replace(/^https?:\/\//, "")}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <ShareButton url={publicUrl} title={coach.display_name} variant="full" />
+                <Link href={`/coach/${coach.slug}`} className="press inline-flex h-11 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold text-ink hover:bg-sand2">
+                  {t.pro.nav.publicProfile}
+                  <ExternalLink size={14} aria-hidden />
+                </Link>
+              </div>
+            </section>
+          )}
 
-          {/* quick actions */}
-          <Card className="p-5 md:p-6">
-            <h2 className="text-[18px] font-semibold tracking-tight text-ink">{d.quickTitle}</h2>
-            <ul className="mt-3 space-y-1">
-              {quick.map((item) => (
+          {/* ------------------------------------------------ shortcuts */}
+          <section>
+            <h2 className="eyebrow text-muted">{h.shortcuts}</h2>
+            <ul className="mt-2 divide-y divide-line border-y border-line">
+              {shortcuts.map((item) => (
                 <li key={item.href}>
-                  <Link href={item.href} className="group flex h-12 items-center gap-3 rounded-2xl px-2 text-[14.5px] font-medium text-ink hover:bg-sand">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-sand text-ink2 group-hover:bg-paper">
-                      <item.icon size={17} aria-hidden />
+                  <Link href={item.href} className="press group flex items-center gap-3.5 py-3.5" data-testid={item.testId}>
+                    <span className={item.count ? "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-volt-soft text-volt" : "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink2"}>
+                      <item.icon size={19} aria-hidden />
                     </span>
-                    <span className="flex-1">{item.label}</span>
-                    <ChevronRight size={16} aria-hidden className="text-faint group-hover:text-ink" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 text-[15px] font-semibold text-ink">
+                        {item.label}
+                        {item.soon ? <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">{t.pro.shell.soon}</span> : null}
+                      </span>
+                      <span className="block truncate text-[13px] text-muted">{item.text}</span>
+                    </span>
+                    {item.count ? <span className="stat text-[18px] text-volt">{item.count}</span> : null}
+                    <ChevronRight size={17} aria-hidden className="shrink-0 text-faint group-hover:text-ink" />
                   </Link>
                 </li>
               ))}
             </ul>
-          </Card>
-        </div>
+            {approved ? (
+              <p className="mt-4 text-[12.5px] tabular text-faint">
+                {h.stats.week} : {t.calendar.sessions.count(week.length)}
+              </p>
+            ) : null}
+          </section>
+        </aside>
       </div>
     </div>
   );

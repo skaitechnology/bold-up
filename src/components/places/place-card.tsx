@@ -1,79 +1,139 @@
 import Link from "next/link";
 import { clsx } from "clsx";
 import { ArrowUpRight, MapPin } from "lucide-react";
-import { PlaceIcon } from "@/components/brand/kind-icon";
-import { DemoBadge } from "@/components/ui/badge";
+import { SportIcon } from "@/components/brand/sport-icon";
+import { DemoBadge, PartnerBadge } from "@/components/ui/badge";
 import { placeHref } from "@/lib/domain";
 import { formatDistance } from "@/lib/format";
 import type { Dictionary } from "@/lib/i18n";
 import type { Locale } from "@/lib/i18n/config";
 import type { VenueCard } from "@/lib/search";
 import { splitFacilities, SPOT_EQUIPMENT } from "./params";
-import { FeaturePills, SportPill, sportsOf, type SportLite } from "./place-bits";
+import type { PartnerExtra } from "./partners";
+import { FeaturePills, PlaceTile, SportPill, sportsOf, type SportLite } from "./place-bits";
 
 /**
- * Card for a club or a street workout spot. There is no photo for these places, so the
- * cover is designed: the discipline colour for a club, night and volt for an outdoor spot.
+ * A club, a street workout spot, a gym or a shop in a list.
+ *
+ * `layout="row"` (listings): one line between two hairlines, the tile on the left.
+ * `layout="card"` (the default, for small grids such as "other places nearby"): a hairline card.
+ *
+ * A partner shows its monogram on volt, the « Partenaire BoldUP » label and its offer; any
+ * other place keeps the grey icon of its category. Pass `partner` (see `listPartnerExtras`)
+ * for the monogram and the offer.
  */
-export function PlaceCard({ place, sports, t, locale, compact }: { place: VenueCard; sports: readonly SportLite[]; t: Dictionary; locale: Locale; compact?: boolean }) {
+export function PlaceCard({
+  place,
+  sports,
+  t,
+  locale,
+  compact,
+  partner,
+  layout = "card",
+}: {
+  place: VenueCard;
+  sports: readonly SportLite[];
+  t: Dictionary;
+  locale: Locale;
+  compact?: boolean;
+  partner?: PartnerExtra;
+  layout?: "card" | "row";
+}) {
   const isSpot = place.category === "street_workout";
   const placeSports = sportsOf(place.sports, sports);
-  const { known } = splitFacilities(place.facilities);
+  const { known, other } = splitFacilities(place.facilities);
   // apparatus first: it is what a visitor looks for on a spot
   const equipment = [...known.filter((item) => (SPOT_EQUIPMENT as readonly string[]).includes(item)), ...known.filter((item) => !(SPOT_EQUIPMENT as readonly string[]).includes(item))];
-  const coverTone = isSpot ? "street_workout" : (placeSports[0]?.slug ?? "club");
+  const row = layout === "row";
+  const max = compact ? 2 : 3;
+
+  const facts = [
+    t.common.venueCategories[place.category],
+    isSpot && place.isFree ? t.places.spots.free : null,
+    isSpot && place.alwaysOpen ? t.places.spots.alwaysOpen : null,
+  ].filter(Boolean);
+
+  const pills = isSpot ? (
+    <FeaturePills features={equipment} t={t} max={max} />
+  ) : placeSports.length ? (
+    <>
+      {placeSports.slice(0, max).map((sport) => (
+        <SportPill key={sport.slug} sport={sport} locale={locale} />
+      ))}
+      {placeSports.length > max ? <span className="inline-flex h-6 items-center px-1 text-[11.5px] font-semibold text-faint">{t.places.list.more(placeSports.length - max)}</span> : null}
+    </>
+  ) : other.length ? (
+    <FeaturePills features={other} t={t} max={max} />
+  ) : null;
 
   return (
-    <Link
-      href={placeHref(place)}
-      data-testid="place-card"
+    <article
       data-kind={place.category}
-      className={clsx("hover-lift group flex h-full flex-col overflow-hidden rounded-[26px] border border-line bg-paper", compact && "w-[280px] shrink-0 snap-start")}
+      data-partner={place.partner ? "true" : undefined}
+      className={clsx(
+        "group relative",
+        row ? "flex items-start gap-4 py-5 md:items-center md:gap-5" : "hover-lift flex h-full flex-col rounded-[24px] border bg-paper p-5",
+        !row && (place.partner ? "border-volt-line" : "border-line"),
+        compact && "w-[280px] shrink-0 snap-start",
+      )}
     >
-      <div data-tone={coverTone} className={clsx("relative overflow-hidden", compact ? "h-[104px]" : "h-[132px]", isSpot ? "bg-ink" : "tone-cover")}>
-        {isSpot ? <span aria-hidden className="tone-solid absolute -right-8 -top-10 h-32 w-32 rounded-full opacity-35 blur-2xl" /> : null}
-        <span
-          aria-hidden
-          className={clsx(
-            "absolute -bottom-5 -right-3 transition-transform duration-500 ease-out-soft group-hover:-translate-y-1.5 group-hover:-rotate-6 group-hover:scale-110",
-            isSpot ? "tone-fill opacity-90" : "text-white/30",
-          )}
-        >
-          <PlaceIcon category={place.category} size={compact ? 92 : 112} />
-        </span>
-        <div className="absolute left-3 top-3 flex flex-wrap items-center gap-1.5">
-          {/* volt on night for a spot; white on the discipline colour for a club, so it never blends in */}
-          <span data-tone={place.category} className={clsx("inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-bold", isSpot ? "tone-solid" : "bg-paper text-ink")}>
-            <span className={clsx(!isSpot && "tone-text")}>
-              <PlaceIcon category={place.category} size={12} />
+      <div className={clsx(!row && "flex items-start justify-between gap-3")}>
+        <PlaceTile
+          category={place.category}
+          name={place.name}
+          partner={place.partner}
+          initials={partner?.initials}
+          // a club is told apart by what is practised there
+          icon={place.category === "club" && placeSports[0] ? <SportIcon icon={placeSports[0].icon} size={22} /> : undefined}
+          className="transition-transform duration-300 ease-out-soft group-hover:-translate-y-0.5"
+        />
+        {!row && place.partner ? <PartnerBadge label={t.places.partner.badge} size="sm" /> : null}
+      </div>
+
+      <div className={clsx("min-w-0 flex-1", !row && "mt-5 flex flex-col")}>
+        {row && place.partner ? <PartnerBadge label={t.places.partner.badge} size="sm" className="mb-2" /> : null}
+        <p className="eyebrow flex flex-wrap items-center gap-x-2 gap-y-1 text-muted">
+          {facts.map((fact, index) => (
+            <span key={fact} className={clsx(index > 0 && "before:mr-2 before:text-faint before:content-['·']")}>
+              {fact}
             </span>
-            {t.common.venueCategories[place.category]}
-          </span>
-          {isSpot && place.isFree ? <span className="inline-flex h-6 items-center rounded-full bg-paper px-2.5 text-[11.5px] font-bold text-ink">{t.places.spots.free}</span> : null}
-          {isSpot && place.alwaysOpen ? <span className="inline-flex h-6 items-center rounded-full bg-paper/15 px-2.5 text-[11.5px] font-bold text-white ring-1 ring-inset ring-white/30">{t.places.spots.alwaysOpen}</span> : null}
-        </div>
-        {place.distanceKm != null ? (
-          <span className="absolute bottom-3 left-3 inline-flex h-7 items-center gap-1 rounded-full bg-paper px-2.5 text-[12px] font-bold tabular text-ink shadow-card">
-            <MapPin size={12} aria-hidden />
-            {formatDistance(place.distanceKm, locale)}
-          </span>
-        ) : null}
-      </div>
-      <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-start justify-between gap-3">
-          <h3 className="text-[17px] font-semibold leading-snug tracking-tight text-ink">{place.name}</h3>
-          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-sand text-ink transition group-hover:bg-ink group-hover:text-paper">
-            <ArrowUpRight size={16} aria-hidden />
-          </span>
-        </div>
-        <p className="mt-1 flex items-center gap-2 text-[13.5px] text-muted">
-          <span className="truncate">{place.city}</span>
-          {place.isDemo ? <DemoBadge label={t.common.demo} /> : null}
+          ))}
+          {place.isDemo ? <DemoBadge label={t.common.demo} className="!tracking-[0.08em]" /> : null}
         </p>
-        <div className="no-scrollbar -mx-1 mt-auto flex flex-wrap items-center gap-1.5 px-1 pt-3.5">
-          {isSpot ? <FeaturePills features={equipment} t={t} max={compact ? 2 : 3} /> : placeSports.map((sport) => <SportPill key={sport.slug} sport={sport} locale={locale} />)}
-        </div>
+        <h3 className={clsx("display mt-2 leading-[1.1] text-ink", row ? "text-[18.5px] md:text-[22px]" : "text-[20px]")}>
+          <Link
+            href={placeHref(place)}
+            className={clsx("outline-none after:absolute after:inset-0 focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-volt", row ? "focus-visible:after:rounded-2xl" : "after:rounded-[24px]")}
+            data-testid="place-card"
+            data-kind={place.category}
+          >
+            {place.name}
+          </Link>
+        </h3>
+        <p className="mt-2 flex items-center gap-1.5 text-[13.5px] text-muted">
+          <MapPin size={13} aria-hidden className="shrink-0 text-faint" />
+          <span className="truncate">
+            {place.city}
+            {place.distanceKm != null ? ` · ${formatDistance(place.distanceKm, locale)}` : ""}
+          </span>
+        </p>
+        {place.partner && partner?.offer ? (
+          <p className="mt-3 inline-flex max-w-full items-center self-start rounded-full bg-volt-soft px-3 py-1.5 text-[12.5px] font-semibold text-volt ring-1 ring-inset ring-volt-line">
+            <span className="truncate">{partner.offer}</span>
+          </p>
+        ) : null}
+        {pills ? <div className={clsx("flex flex-wrap items-center gap-1.5", row ? "mt-3" : "mt-auto pt-4")}>{pills}</div> : null}
       </div>
-    </Link>
+
+      <span
+        aria-hidden
+        className={clsx(
+          "h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line2 text-ink transition-[background-color,border-color,color] duration-300 ease-out-soft group-hover:border-volt group-hover:bg-volt group-hover:text-black",
+          row ? "hidden md:flex" : "absolute bottom-5 right-5 hidden",
+        )}
+      >
+        <ArrowUpRight size={17} />
+      </span>
+    </article>
   );
 }

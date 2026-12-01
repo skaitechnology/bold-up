@@ -3,13 +3,20 @@ import { cache } from "react";
 import { parseChecklist } from "@/lib/domain";
 import { createClient } from "@/lib/supabase/server";
 
-/** The signed-in coach's own profile with everything the editor needs. */
+/**
+ * The signed-in coach's own profile with everything the editor needs.
+ *
+ * Read from `coach_profiles_private` / `coach_services_private`: the personal columns
+ * (what a coach can hide, the switches, the prices) are not readable from the tables by
+ * the API roles; these views return the real values of the caller's own row only (and
+ * every row to an administrator). Writes still go to the tables.
+ */
 export const getOwnCoach = cache(async (userId: string) => {
   const supabase = await createClient();
   const { data, error } = await supabase
-    .from("coach_profiles")
+    .from("coach_profiles_private")
     .select(
-      "*, coach_sports(sport_id), coach_services(id, name, description, duration_min, price_cents, format, is_active, sort_order, created_at), coach_qualifications(id, kind, title, issuer, year_obtained, status, created_at), availability_rules(id, weekday, start_time, end_time)",
+      "*, coach_sports(sport_id), coach_services:coach_services_private(id, name, description, duration_min, price_cents, format, is_active, sort_order, created_at), coach_qualifications(id, kind, title, issuer, year_obtained, status, created_at), availability_rules(id, weekday, start_time, end_time)",
     )
     .eq("id", userId)
     .maybeSingle();
@@ -65,5 +72,26 @@ export async function listDaysOff(coachId: string) {
     .eq("coach_id", coachId)
     .order("starts_on");
   if (error) throw new Error(`listDaysOff: ${error.message}`);
+  return data;
+}
+
+/** Hours the coach closed by hand, from yesterday on (older ones no longer matter). */
+export async function listBlocks(coachId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("availability_blocks")
+    .select("id, starts_at, ends_at")
+    .eq("coach_id", coachId)
+    .gte("ends_at", new Date(Date.now() - 24 * 3_600_000).toISOString())
+    .order("starts_at");
+  if (error) throw new Error(`listBlocks: ${error.message}`);
+  return data;
+}
+
+/** The account behind the coach profile: name, e-mail, phone, language, deletion request. */
+export async function getOwnAccount(userId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("profiles").select("full_name, email, phone, locale, deletion_requested_at, created_at").eq("id", userId).maybeSingle();
+  if (error) throw new Error(`getOwnAccount: ${error.message}`);
   return data;
 }

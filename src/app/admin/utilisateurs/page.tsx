@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.admin.users.title };
 }
 
-const selectClass = "h-11 rounded-full border border-line2 bg-paper px-4 text-[14px] font-medium text-ink outline-none focus:border-ink";
+const selectClass = "h-11 !rounded-full border border-line2 bg-sand px-4 text-[14.5px] text-ink !outline-none transition-colors placeholder:text-faint hover:border-faint focus:border-volt cursor-pointer font-medium";
 
 export default async function AdminUsersPage({ searchParams }: { searchParams: Promise<{ q?: string; role?: string }> }) {
   const [params, { t, locale }, me] = await Promise.all([searchParams, getI18n(), requireAdmin("/admin/utilisateurs")]);
@@ -32,7 +32,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
             name="q"
             defaultValue={params.q ?? ""}
             placeholder={u.search}
-            className="h-11 w-full rounded-full border border-line2 bg-paper pl-11 pr-4 text-[15px] text-ink outline-none focus:border-ink"
+            className="h-11 !rounded-full border border-line2 bg-sand px-4 text-[14.5px] text-ink !outline-none transition-colors placeholder:text-faint hover:border-faint focus:border-volt w-full !pl-11"
           />
         </label>
         <select name="role" defaultValue={params.role ?? ""} aria-label={u.columns.role} className={selectClass}>
@@ -47,17 +47,17 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
           {t.common.nav.search}
         </Button>
       </form>
-      <p className="text-[13.5px] text-muted">{u.results(users.length)}</p>
+      <p className="eyebrow text-faint">{u.results(users.length)}</p>
 
       {users.length === 0 ? (
         <EmptyState icon={UserX} title={u.empty} />
       ) : (
-        <ul className="overflow-hidden rounded-[24px] border border-line bg-paper">
+        <ul className="divide-y divide-line border-y border-line">
           {users.map((user) => (
-            <li key={user.id} className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3.5 first:border-t-0 md:px-5" data-testid="admin-user-row">
-              <Avatar name={user.full_name || user.email} size={40} />
+            <li key={user.id} className="flex flex-wrap items-center gap-3 px-2 py-4" data-testid="admin-user-row">
+              <Avatar name={user.full_name || user.email} size={42} />
               <div className="min-w-0 flex-1">
-                <p className="flex flex-wrap items-center gap-2 text-[15px] font-semibold text-ink">
+                <p className="flex flex-wrap items-center gap-2 font-display text-[15.5px] font-bold tracking-[-0.01em] text-ink">
                   <span className="truncate">{user.full_name || "—"}</span>
                   {user.id === me.id ? (
                     <Badge tone="ink" size="sm">
@@ -70,7 +70,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                   {[user.email, user.city, formatDate(user.created_at, locale)].filter(Boolean).join(" · ")}
                 </p>
               </div>
-              <Badge tone={user.role === "admin" ? "ink" : user.role === "coach" ? "gold" : "neutral"} size="sm">
+              <Badge tone={user.role === "admin" ? "ink" : user.role === "coach" ? "outline" : "neutral"} size="sm">
                 {u.roles[user.role]}
               </Badge>
               {user.deletion_requested_at ? (
@@ -78,7 +78,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                   {u.deletionRequested}
                 </Badge>
               ) : null}
-              <Badge tone={user.is_suspended ? "danger" : "success"} size="sm">
+              <Badge tone={user.is_suspended ? "danger" : "outline"} size="sm">
                 {user.is_suspended ? u.suspended : u.active}
               </Badge>
               {user.id !== me.id ? (
@@ -86,7 +86,7 @@ export default async function AdminUsersPage({ searchParams }: { searchParams: P
                   action={setUserSuspendedAction.bind(null, user.id, !user.is_suspended)}
                   label={user.is_suspended ? u.reinstate : u.suspend}
                   success={u.updated}
-                  variant={user.is_suspended ? "secondary" : "danger"}
+                  variant={user.is_suspended ? "primary" : "secondary"}
                 />
               ) : null}
             </li>

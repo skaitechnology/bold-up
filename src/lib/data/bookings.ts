@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@/lib/supabase/server";
-import type { BookingStatus, LocationKind } from "@/lib/domain";
+import { DEFAULT_CANCEL_POLICY, type BookingStatus, type LocationKind } from "@/lib/domain";
 
 export type BookingView = {
   id: string;
@@ -13,7 +13,18 @@ export type BookingView = {
   price_cents: number;
   location_kind: LocationKind;
   message: string | null;
-  coach: { id: string; name: string; slug: string; photoPath: string | null };
+  coach: {
+    id: string;
+    name: string;
+    slug: string;
+    photoPath: string | null;
+    /** The coach shows « Prix sur demande »: the customer's screens do not print the amount. */
+    pricesHidden: boolean;
+    /** The coach's cancellation policy: free until this many hours before the session… */
+    cancelFreeHours: number;
+    /** …then this share of the session is due (50 or 100). */
+    cancelFeePct: number;
+  };
   customer: { id: string; name: string; city: string | null };
 };
 
@@ -21,13 +32,15 @@ export type BookingView = {
  * Bookings of the signed-in user, seen as a coach or as a customer.
  * Row level security already restricts rows to the participants; the explicit filter
  * keeps a coach's own purchases out of their coaching agenda (and the other way round).
+ * The coach's photo and « Prix sur demande » come from `coach_profiles_public`, where the
+ * database has already applied what the coach hides.
  */
 export async function listBookings(as: "coach" | "customer", userId: string): Promise<BookingView[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("bookings")
     .select(
-      "id, status, starts_at, ends_at, created_at, service_name, duration_min, price_cents, location_kind, message, coach_id, customer_id, coach_profiles(display_name, slug, photo_path)",
+      "id, status, starts_at, ends_at, created_at, service_name, duration_min, price_cents, location_kind, message, coach_id, customer_id, coach_profiles(display_name, slug, cancel_free_hours, cancel_fee_pct), coach_profiles_public(photo_path, prices_hidden)",
     )
     .eq(as === "coach" ? "coach_id" : "customer_id", userId)
     .order("starts_at", { ascending: true });
@@ -39,29 +52,36 @@ export async function listBookings(as: "coach" | "customer", userId: string): Pr
     : { data: [] as { id: string | null; full_name: string | null; city: string | null }[] };
   const names = new Map((cards ?? []).map((card) => [card.id, card]));
 
-  return data.map((row) => ({
-    id: row.id,
-    status: row.status,
-    starts_at: row.starts_at,
-    ends_at: row.ends_at,
-    created_at: row.created_at,
-    service_name: row.service_name,
-    duration_min: row.duration_min,
-    price_cents: row.price_cents,
-    location_kind: row.location_kind as LocationKind,
-    message: row.message,
-    coach: {
-      id: row.coach_id,
-      name: row.coach_profiles?.display_name ?? "",
-      slug: row.coach_profiles?.slug ?? "",
-      photoPath: row.coach_profiles?.photo_path ?? null,
-    },
-    customer: {
-      id: row.customer_id,
-      name: names.get(row.customer_id)?.full_name ?? "",
-      city: names.get(row.customer_id)?.city ?? null,
-    },
-  }));
+  return data.map((row) => {
+    const coach = row.coach_profiles;
+    const publicFace = row.coach_profiles_public;
+    return {
+      id: row.id,
+      status: row.status,
+      starts_at: row.starts_at,
+      ends_at: row.ends_at,
+      created_at: row.created_at,
+      service_name: row.service_name,
+      duration_min: row.duration_min,
+      price_cents: row.price_cents,
+      location_kind: row.location_kind as LocationKind,
+      message: row.message,
+      coach: {
+        id: row.coach_id,
+        name: coach?.display_name ?? "",
+        slug: coach?.slug ?? "",
+        photoPath: publicFace?.photo_path ?? null,
+        pricesHidden: publicFace ? publicFace.prices_hidden !== false : false,
+        cancelFreeHours: coach?.cancel_free_hours ?? DEFAULT_CANCEL_POLICY.freeHours,
+        cancelFeePct: coach?.cancel_fee_pct ?? DEFAULT_CANCEL_POLICY.feePct,
+      },
+      customer: {
+        id: row.customer_id,
+        name: names.get(row.customer_id)?.full_name ?? "",
+        city: names.get(row.customer_id)?.city ?? null,
+      },
+    };
+  });
 }
 
 /** Splits bookings into what still matters and what is behind us. */

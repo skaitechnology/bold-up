@@ -7,6 +7,8 @@ import { distanceKm, type LatLng } from "@/lib/geo";
 export type SportRef = { id: string; slug: string; name_fr: string; name_en: string; icon: string };
 
 export type CoachLocation = "home" | "gym" | "outdoor" | "online";
+/** Where a session can take place: the four above, plus at the client's company. */
+export type SessionPlace = CoachLocation | "company";
 
 export type CoachCard = {
   id: string;
@@ -17,18 +19,38 @@ export type CoachCard = {
   lat: number | null;
   lng: number | null;
   photoPath: string | null;
-  serviceRadiusKm: number;
+  /** How far the coach travels, in km. Null when the coach hides it from the public profile. */
+  serviceRadiusKm: number | null;
   atHome: boolean;
   atGym: boolean;
   outdoor: boolean;
   online: boolean;
+  /** Sessions at the client's company. */
+  atCompany: boolean;
   yearsExperience: number | null;
   isDemo: boolean;
+  /** The coach currently takes new requests (their own switch, real data). */
+  acceptingBookings: boolean;
   sports: SportRef[];
   /** ISO weekdays (1 = Monday) on which the coach has opening hours. */
   weekdays: number[];
-  /** Cheapest active service, in cents. Null when the coach has no active service. */
+  /**
+   * Cheapest active service, in cents. Null when the coach has no active service, and
+   * also when the coach hides their prices (`pricesHidden`): the figure never leaves the server.
+   */
   minPriceCents: number | null;
+  /** The coach shows « Prix sur demande » instead of prices. */
+  pricesHidden: boolean;
+  /** Monthly package, in cents. Null when there is none or when prices are hidden. */
+  monthlyPriceCents: number | null;
+  /** Languages spoken, as the coach wrote them. Empty when not given or hidden from the public profile. */
+  languages: string[];
+  /** Specialities, as the coach wrote them. Empty when not given or hidden. */
+  specialties: string[];
+  /** An administrator approved the coach's SAP document: clients at home get the 50 % tax credit. */
+  sapApproved: boolean;
+  /** At least one qualification was checked by the team. */
+  diplomaVerified: boolean;
   /** Distance from the search center. Null when the coach has no location. */
   distanceKm: number | null;
 };
@@ -55,6 +77,13 @@ export type VenueCard = {
   facilities: string[];
   isFree: boolean;
   alwaysOpen: boolean;
+  /** Partner details (venues.partner_status = 'partner'): shown on the marker, the card and the sheet. */
+  partnerOffer?: string | null;
+  brandInitials?: string | null;
+  openingHours?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  description?: string | null;
   distanceKm: number | null;
 };
 
@@ -86,18 +115,57 @@ export type EventCard = {
 export type CoachSort = "distance" | "price";
 
 export type CoachFilters = {
+  /** One discipline (sports.slug). */
   sport?: string | null;
+  /**
+   * Several disciplines at once, i.e. a whole family: the coach must teach at least one.
+   * Ignored when `sport` is set. An empty list matches nobody (a family without any sport).
+   */
+  sports?: readonly string[] | null;
   center?: LatLng | null;
   radiusKm?: number | null;
+  /** Coaches who hide their prices are left out as soon as a maximum is set. */
   maxPriceCents?: number | null;
   /** Keep coaches who work on at least one of these ISO weekdays. */
   weekdays?: readonly number[] | null;
-  location?: CoachLocation | null;
+  location?: SessionPlace | null;
+  /** A spoken language, compared without case or accents (see `languageKey`). */
+  language?: string | null;
+  /** Only coaches whose SAP document was approved (50 % tax credit). */
+  sapOnly?: boolean;
+  /** Only coaches with a qualification checked by the team. */
+  diplomaOnly?: boolean;
+  /** Only coaches who offer a monthly package (and show its price). */
+  monthlyOnly?: boolean;
   sort?: CoachSort | null;
 };
 
 export const RADIUS_OPTIONS = [2, 5, 10, 20] as const;
-export const PRICE_OPTIONS = [30, 40, 50, 60, 80] as const;
+export const PRICE_OPTIONS = [30, 40, 50, 60, 80, 100] as const;
+
+/** "Français", "francais" and " FRANÇAIS " are the same language: lower case, no accents, single spaces. */
+export function languageKey(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** The languages spoken by a set of coaches, most common first: what the language filter offers. */
+export function listLanguages(coaches: readonly Pick<CoachCard, "languages">[]): { key: string; label: string; count: number }[] {
+  const found = new Map<string, { key: string; label: string; count: number }>();
+  for (const coach of coaches) {
+    for (const language of new Set(coach.languages.map((value) => value.trim()).filter(Boolean))) {
+      const key = languageKey(language);
+      const entry = found.get(key);
+      if (entry) entry.count += 1;
+      else found.set(key, { key, label: language, count: 1 });
+    }
+  }
+  return [...found.values()].sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+}
 
 export function withDistance<T extends { lat: number | null; lng: number | null }>(item: T, center: LatLng | null | undefined) {
   const distance = center && item.lat != null && item.lng != null ? distanceKm(center, { lat: item.lat, lng: item.lng }) : null;
@@ -106,26 +174,36 @@ export function withDistance<T extends { lat: number | null; lng: number | null 
 
 const byDistance = (a: { distanceKm: number | null }, b: { distanceKm: number | null }) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity);
 
-function trainsAt(coach: CoachCard, location: CoachLocation): boolean {
+function trainsAt(coach: CoachCard, location: SessionPlace): boolean {
   if (location === "home") return coach.atHome;
   if (location === "gym") return coach.atGym;
   if (location === "outdoor") return coach.outdoor;
+  if (location === "company") return coach.atCompany;
   return coach.online;
 }
 
 /** Applies the filters, computes real distances from coordinates and sorts (nearest first by default). */
 export function searchCoaches(coaches: CoachCard[], filters: CoachFilters): CoachCard[] {
-  const { sport, center, radiusKm, maxPriceCents, weekdays, location, sort } = filters;
+  const { sport, sports, center, radiusKm, maxPriceCents, weekdays, location, language, sapOnly, diplomaOnly, monthlyOnly, sort } = filters;
+  const wantedLanguage = language ? languageKey(language) : null;
   return coaches
     .map((coach) => withDistance(coach, center))
     .filter((coach) => {
-      if (sport && !coach.sports.some((s) => s.slug === sport)) return false;
-      if (maxPriceCents != null && (coach.minPriceCents == null || coach.minPriceCents > maxPriceCents)) return false;
+      if (sport) {
+        if (!coach.sports.some((s) => s.slug === sport)) return false;
+      } else if (sports && !coach.sports.some((s) => sports.includes(s.slug))) return false;
+      // A coach who hides their prices stays in budget searches, whatever the budget: that is
+      // what they are told when they hide them, and it reveals nothing about the amount.
+      if (maxPriceCents != null && !coach.pricesHidden && (coach.minPriceCents == null || coach.minPriceCents > maxPriceCents)) return false;
       if (radiusKm != null && center) {
         if (coach.distanceKm == null || coach.distanceKm > radiusKm) return false;
       }
       if (weekdays?.length && !weekdays.some((day) => coach.weekdays.includes(day))) return false;
       if (location && !trainsAt(coach, location)) return false;
+      if (wantedLanguage && !coach.languages.some((value) => languageKey(value) === wantedLanguage)) return false;
+      if (sapOnly && !coach.sapApproved) return false;
+      if (diplomaOnly && !coach.diplomaVerified) return false;
+      if (monthlyOnly && coach.monthlyPriceCents == null) return false;
       return true;
     })
     .sort((a, b) => {

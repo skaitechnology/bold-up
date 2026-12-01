@@ -12,12 +12,15 @@ export type ConversationView = {
   unread: number;
 };
 
-/** Conversations the signed-in user takes part in (row level security: participants only). */
+/**
+ * Conversations the signed-in user takes part in (row level security: participants only).
+ * The coach's photo comes from `coach_profiles_public`: a hidden photo is not shown here either.
+ */
 export async function listConversations(userId: string): Promise<ConversationView[]> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("conversations")
-    .select("id, coach_id, customer_id, last_message_at, last_message_preview, created_at, coach_profiles(display_name, slug, photo_path)")
+    .select("id, coach_id, customer_id, last_message_at, last_message_preview, created_at, coach_profiles(display_name, slug), coach_profiles_public(photo_path)")
     .order("last_message_at", { ascending: false, nullsFirst: false });
   if (error) throw new Error(`listConversations: ${error.message}`);
   if (data.length === 0) return [];
@@ -37,7 +40,7 @@ export async function listConversations(userId: string): Promise<ConversationVie
       id: row.id,
       otherId: iAmCoach ? row.customer_id : row.coach_id,
       otherName: iAmCoach ? (names.get(row.customer_id) ?? "") : (row.coach_profiles?.display_name ?? ""),
-      otherPhotoPath: iAmCoach ? null : (row.coach_profiles?.photo_path ?? null),
+      otherPhotoPath: iAmCoach ? null : (row.coach_profiles_public?.photo_path ?? null),
       otherSlug: iAmCoach ? null : (row.coach_profiles?.slug ?? null),
       lastMessageAt: row.last_message_at,
       lastMessagePreview: row.last_message_preview,

@@ -12,51 +12,63 @@ export type TabItem = {
   match?: string[];
   badge?: number;
   exact?: boolean;
-  /** The map: a raised, coloured button in the middle of the bar. */
+  /** The map: a raised volt button in the middle of the bar. */
   featured?: boolean;
 };
 
-/** Bottom navigation on phones. Hidden from tablet width up, where the header takes over. */
+/**
+ * Bottom navigation on phones. Hidden from tablet width up, where the header takes over.
+ * White marks where one is, a short volt line sits above the current tab, and the one
+ * volt surface of the bar is the map button.
+ */
 export function TabBar({ items, label }: { items: TabItem[]; label: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-safe backdrop-blur-md md:hidden">
-      <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1">
+    <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-black/85 pb-safe backdrop-blur-xl md:hidden">
+      <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1.5">
         {items.map((item) => {
           const bases = item.match ?? [item.href];
           const active = item.exact ? pathname === item.href : bases.some((base) => pathname === base || pathname.startsWith(`${base}/`));
           return (
-            <li key={item.href} className="flex-1">
+            <li key={item.href} className="min-w-0 flex-1">
               <Link
                 href={item.href}
                 aria-current={active ? "page" : undefined}
+                data-featured={item.featured ? "true" : undefined}
                 className={clsx(
-                  "press relative flex h-[60px] flex-col items-center justify-center gap-1 text-[10.5px] font-medium",
-                  active ? "text-ink" : "text-faint",
-                  item.featured && "!font-semibold !text-ink",
+                  "press relative flex h-[62px] flex-col items-center justify-center gap-[5px] text-[10.5px] font-semibold tracking-[0.01em] transition-colors duration-200",
+                  active || item.featured ? "text-ink" : "text-faint",
                 )}
               >
                 {item.featured ? (
                   <span
                     className={clsx(
-                      "-mt-6 flex h-[50px] w-[50px] items-center justify-center rounded-full bg-bold text-white shadow-glow ring-4 ring-paper transition-transform duration-300 ease-spring",
-                      active && "scale-110",
+                      "-mt-7 flex h-[56px] w-[56px] items-center justify-center rounded-full bg-volt text-black ring-[5px] ring-black transition-transform duration-300 ease-spring",
+                      active && "scale-[1.08]",
                     )}
                   >
-                    <item.icon size={23} strokeWidth={2.3} aria-hidden />
+                    <item.icon size={24} strokeWidth={2.2} aria-hidden />
                   </span>
                 ) : (
-                  <span className="relative">
-                    <item.icon size={21} strokeWidth={active ? 2.4 : 1.9} aria-hidden />
-                    {item.badge ? (
-                      <span className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-flame px-1 text-[9.5px] font-bold text-white">
-                        {item.badge > 9 ? "9+" : item.badge}
-                      </span>
-                    ) : null}
-                    {active ? <span aria-hidden className="absolute -bottom-[19px] left-1/2 h-[3px] w-5 -translate-x-1/2 rounded-full bg-bold" /> : null}
-                  </span>
+                  <>
+                    <span
+                      aria-hidden
+                      className={clsx(
+                        "absolute left-1/2 top-[-1px] h-[2px] w-7 -translate-x-1/2 rounded-full bg-volt transition-[scale,opacity] duration-300 ease-out-soft",
+                        active ? "scale-x-100 opacity-100" : "scale-x-0 opacity-0",
+                      )}
+                    />
+                    <span className="relative">
+                      <item.icon size={22} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
+                      {item.badge ? (
+                        <span className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-volt px-1 text-[9.5px] font-bold text-black ring-2 ring-black">
+                          {item.badge > 9 ? "9+" : item.badge}
+                        </span>
+                      ) : null}
+                    </span>
+                  </>
                 )}
-                <span className="max-w-full truncate px-1">{item.label}</span>
+                <span className={clsx("max-w-full truncate px-1", item.featured && active && "text-volt")}>{item.label}</span>
               </Link>
             </li>
           );

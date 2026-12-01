@@ -10,10 +10,16 @@ import { BookingPanel } from "./booking-panel";
 type PanelProps = React.ComponentProps<typeof BookingPanel>;
 
 /**
- * Phone version of the booking panel: a sticky bar with the starting price that opens
- * the same panel in a bottom sheet. Hidden on desktop, where the panel sits in the page.
+ * Phone version of the booking panel: a bar with the starting price, always in reach above
+ * the tab bar, that opens the same panel in a bottom sheet. Hidden on desktop, where the
+ * panel sits in the page.
  */
-export function BookingLauncher({ minPriceCents, autoOpen, ...panel }: PanelProps & { minPriceCents: number | null; autoOpen?: boolean }) {
+export function BookingLauncher({
+  minPriceCents,
+  pricesHidden,
+  autoOpen,
+  ...panel
+}: PanelProps & { minPriceCents: number | null; /** The coach shows « Prix sur demande ». */ pricesHidden?: boolean; autoOpen?: boolean }) {
   const { t, locale } = useI18n();
   const [open, setOpen] = useState(false);
 
@@ -26,15 +32,17 @@ export function BookingLauncher({ minPriceCents, autoOpen, ...panel }: PanelProp
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-paper/95 px-4 py-3 backdrop-blur-md md:bottom-0 lg:hidden">
+      <div className="animate-fade-up fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-black/90 px-4 py-3 backdrop-blur-md md:bottom-0 lg:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
-          <div className="min-w-0">
-            {minPriceCents != null ? (
-              <p className="text-[13px] text-muted">
-                {t.common.from} <span className="text-[19px] font-semibold text-ink">{formatPrice(minPriceCents, locale)}</span>
-              </p>
+          <div className="min-w-0 leading-none">
+            {pricesHidden ? (
+              <p className="text-[14.5px] font-semibold text-ink">{t.site.coach.priceOnRequest}</p>
+            ) : minPriceCents != null ? (
+              <>
+                <span className="mb-1 block text-[10.5px] font-semibold uppercase tracking-[0.12em] text-faint">{t.common.from}</span>
+                <span className="stat text-[24px] text-ink">{formatPrice(minPriceCents, locale)}</span>
+              </>
             ) : null}
-            <p className="truncate text-[12px] text-faint">{t.site.booking.priceNote.split(".")[0]}</p>
           </div>
           <Button size="lg" variant="accent" onClick={() => setOpen(true)} className="shrink-0 !px-6" data-testid="booking-open">
             {t.site.coach.book}

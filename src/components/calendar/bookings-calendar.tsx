@@ -4,7 +4,7 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { ArrowRight, CalendarOff, Clock, MapPin, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
-import { BOOKING_TONES } from "@/components/booking/booking-card";
+import { BOOKING_TONES } from "@/components/booking/tones";
 import { Badge } from "@/components/ui/badge";
 import {
   DEFAULT_CALENDAR_VIEW,
@@ -55,26 +55,31 @@ type Props = {
   /** Short label shown on sessions awaiting an answer (defaults to the status name). */
   pendingLabel?: string;
   sessionTestId?: string;
+  /** A last tab next to Jour / Semaine / Mois that leads to another screen (the athlete's « Activité »). */
+  extraTab?: { href: string; label: string; title?: string; testId?: string };
   className?: string;
 };
 
-// Status colours, from the design tokens: confirmed is green, awaiting is amber and dashed.
+// Status marks, from the design tokens: confirmed is volt, awaiting is a dashed outline,
+// what is over steps back in grey.
 const STATUS_STYLE: Record<BookingStatus, { block: string; dot: string; accent: string }> = {
-  accepted: { block: "bg-success-soft", dot: "bg-success", accent: "text-success" },
-  requested: { block: "border border-dashed border-warn/50 bg-warn-soft", dot: "bg-warn", accent: "text-warn" },
-  completed: { block: "bg-sand2", dot: "bg-faint", accent: "text-muted" },
+  accepted: { block: "bg-volt-soft", dot: "bg-volt", accent: "text-volt" },
+  requested: { block: "border border-dashed border-line2 bg-transparent", dot: "bg-ink3", accent: "text-ink3" },
+  completed: { block: "bg-sand", dot: "bg-faint", accent: "text-muted" },
   declined: { block: "bg-sand line-through", dot: "bg-line2", accent: "text-faint" },
   cancelled: { block: "bg-sand line-through", dot: "bg-line2", accent: "text-faint" },
 };
 const LEGEND: BookingStatus[] = ["accepted", "requested", "completed"];
 const styleOf = (session: CalendarSession) => STATUS_STYLE[session.expired ? "completed" : session.status];
 
+const quietButton = "press inline-flex h-9 items-center rounded-full bg-sand px-3.5 text-[13px] font-semibold text-ink hover:bg-sand2";
+
 /**
  * A link to a card elsewhere (`…#reservation-<id>`). With a fragment it is a plain anchor:
  * only a real fragment navigation makes the browser mark the card as `:target`.
  */
 function DetailsLink({ href, children }: { href: string; children: ReactNode }) {
-  const className = "press mt-3.5 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper hover:bg-ink3";
+  const className = "press mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-black hover:bg-ink3";
   const content = (
     <>
       {children}
@@ -94,9 +99,9 @@ function DetailsLink({ href, children }: { href: string; children: ReactNode }) 
 
 /**
  * Sessions on a calendar, by day, by week (shown first) or by month.
- * Used by the customer's bookings and by the coach's agenda.
+ * Used by the athlete's agenda and by the coach's agenda.
  */
-export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALENDAR_VIEW, initialDate, daysOff = [], pendingLabel, sessionTestId, className }: Props) {
+export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALENDAR_VIEW, initialDate, daysOff = [], pendingLabel, sessionTestId, extraTab, className }: Props) {
   const { t, locale } = useI18n();
   const c = t.calendar;
   const [view, setView] = useState<CalendarView>(initialView);
@@ -113,13 +118,15 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
   const inPeriod = [...byDay.keys()].filter((key) => key >= range.from && key <= range.to);
   const count = inPeriod.reduce((sum, key) => sum + sessionsOf(key).length, 0);
   // When the period is empty, point to the next day that has a session still to come.
-  const upcoming = sessions
-    .filter((session) => !session.expired && (session.status === "requested" || session.status === "accepted"))
-    .map((session) => parisDateKey(session.startsAt));
+  const upcoming = sessions.filter((session) => !session.expired && (session.status === "requested" || session.status === "accepted")).map((session) => parisDateKey(session.startsAt));
   const next = count === 0 ? nextDayWith(upcoming.filter((key) => key >= today && (key < range.from || key > range.to)), today) : null;
 
   const move = (direction: -1 | 1) => {
     setCursor(shiftPeriod(view, cursor, direction));
+    setSelectedId(null);
+  };
+  const goToday = () => {
+    setCursor(today);
     setSelectedId(null);
   };
   const showsToday = today >= range.from && today <= range.to;
@@ -137,10 +144,10 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
         data-testid={sessionTestId ?? "calendar-session"}
         data-status={session.expired ? "expired" : session.status}
         className={clsx(
-          "press w-full min-w-0 rounded-2xl text-left transition-shadow duration-200 hover:shadow-card",
+          "press w-full min-w-0 rounded-[16px] text-left transition-[box-shadow,background-color] duration-200",
           layout === "block" ? "px-3 py-2.5" : "flex items-center gap-3 px-3.5 py-3",
           style.block,
-          active && "ring-2 ring-ink ring-offset-1",
+          active && "ring-2 ring-inset ring-ink",
         )}
       >
         <span className={clsx("flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13.5px] font-semibold tabular text-ink", layout === "row" ? "w-[112px]" : "flex-wrap gap-y-0")}>
@@ -166,7 +173,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
 
   const dayList = (key: DateKey) => {
     const list = sessionsOf(key);
-    if (list.length === 0) return <p className="rounded-2xl bg-sand px-4 py-3.5 text-[14px] text-muted">{c.sessions.noneDay}</p>;
+    if (list.length === 0) return <p className="rounded-[18px] bg-sand px-4 py-3.5 text-[14px] text-muted">{c.sessions.noneDay}</p>;
     return (
       <ul className="space-y-2">
         {list.map((session) => (
@@ -177,71 +184,49 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
   };
 
   const offTag = (
-    <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-warn">
+    <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted">
       <CalendarOff size={12} aria-hidden />
       {c.sessions.dayOff}
     </span>
   );
 
   return (
-    <section className={clsx("rounded-[28px] border border-line bg-paper p-4 md:p-6", className)} aria-label={c.sessions.title} data-testid="bookings-calendar" data-view={view}>
+    <section className={clsx("rounded-[28px] bg-paper p-4 ring-1 ring-inset ring-line md:p-6", className)} aria-label={c.sessions.title} data-testid="bookings-calendar" data-view={view}>
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center justify-between gap-3">
           <h2 className="display text-[20px] text-ink md:text-[22px]">{c.sessions.title}</h2>
           {!showsToday ? (
-            <button
-              type="button"
-              onClick={() => {
-                setCursor(today);
-                setSelectedId(null);
-              }}
-              className="press inline-flex h-9 items-center rounded-full border border-line2 px-3.5 text-[13px] font-semibold text-ink hover:border-ink md:hidden"
-            >
+            <button type="button" onClick={goToday} className={clsx(quietButton, "md:hidden")}>
               {c.today}
             </button>
           ) : null}
         </div>
         <div className="flex items-center gap-2">
           {!showsToday ? (
-            <button
-              type="button"
-              onClick={() => {
-                setCursor(today);
-                setSelectedId(null);
-              }}
-              title={c.backToToday}
-              className="press hidden h-9 items-center rounded-full border border-line2 px-3.5 text-[13px] font-semibold text-ink hover:border-ink md:inline-flex"
-              data-testid="calendar-today"
-            >
+            <button type="button" onClick={goToday} title={c.backToToday} className={clsx(quietButton, "max-md:hidden")} data-testid="calendar-today">
               {c.today}
             </button>
           ) : null}
           <ViewSwitch
             value={view}
-            onChange={(next) => {
-              setView(next);
+            onChange={(nextView) => {
+              setView(nextView);
               setSelectedId(null);
             }}
-            className="w-full md:w-[280px]"
+            extra={extraTab}
+            className={extraTab ? "w-full md:w-[380px]" : "w-full md:w-[280px]"}
           />
         </div>
       </div>
 
-      <PeriodNav
-        view={view}
-        label={periodLabel(view, cursor, locale, c.weekRange)}
-        hint={hint}
-        onPrevious={() => move(-1)}
-        onNext={() => move(1)}
-        className="mt-4"
-      />
+      <PeriodNav view={view} label={periodLabel(view, cursor, locale, c.weekRange)} hint={hint} onPrevious={() => move(-1)} onNext={() => move(1)} className="mt-5" />
       <p className="mt-1 text-center text-[12.5px] text-muted" data-testid="calendar-count">
         {c.sessions.count(count)}
       </p>
 
       {/* ------------------------------------------------ week: seven columns on desktop, day by day on phones */}
       {view === "week" ? (
-        <div key={range.from} className="animate-fade mt-4 grid gap-2 lg:grid-cols-7">
+        <div key={range.from} className="animate-fade mt-5 grid gap-1.5 lg:grid-cols-7 lg:gap-0 lg:divide-x lg:divide-line">
           {weekDays(cursor).map((key) => {
             const list = sessionsOf(key);
             const isToday = key === today;
@@ -249,9 +234,9 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
               <div
                 key={key}
                 className={clsx(
-                  "min-w-0 rounded-[20px] border p-2.5 lg:min-h-[190px]",
-                  isToday ? "border-flame/50 bg-flame-soft/40" : "border-line bg-paper",
-                  list.length === 0 && "max-lg:flex max-lg:items-center max-lg:justify-between max-lg:gap-3 max-lg:py-2",
+                  "min-w-0 rounded-[18px] p-2.5 lg:min-h-[190px] lg:rounded-none lg:px-2 lg:py-1",
+                  isToday ? "bg-sand lg:bg-transparent" : "bg-transparent",
+                  list.length === 0 && "max-lg:flex max-lg:items-center max-lg:justify-between max-lg:gap-3 max-lg:py-1.5",
                 )}
                 data-day={key}
               >
@@ -264,28 +249,23 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
                       setSelectedId(null);
                     }}
                     aria-label={c.sessions.dayLabel(dayLabel(key, locale), c.sessions.count(list.length))}
-                    className="press inline-flex items-center gap-1.5 rounded-full text-left"
+                    className="press inline-flex items-center gap-2 rounded-full text-left lg:flex-col lg:items-start lg:gap-1"
                   >
-                    <span
-                      className={clsx(
-                        "inline-flex h-7 min-w-7 items-center justify-center rounded-full px-1.5 text-[13.5px] font-semibold tabular",
-                        isToday ? "bg-bold text-white" : "text-ink",
-                      )}
-                    >
+                    <span className={clsx("text-[11px] font-semibold uppercase tracking-[0.1em] lg:order-first", isToday ? "text-volt" : "text-faint")}>{weekdayShort(key, locale)}</span>
+                    <span className={clsx("stat inline-flex h-8 min-w-8 items-center justify-center rounded-full text-[18px] max-lg:order-first", isToday ? "bg-volt px-1.5 text-black" : list.length > 0 ? "text-ink" : "text-muted")}>
                       {dayNumber(key)}
                     </span>
-                    <span className={clsx("text-[12.5px] font-semibold capitalize-first", isToday ? "text-flame-strong" : "text-muted")}>{weekdayShort(key, locale)}</span>
                   </button>
                   {isOff(key) ? <span className="lg:mt-1 lg:block">{offTag}</span> : null}
                 </div>
                 {list.length > 0 ? (
-                  <ul className="mt-2 space-y-1.5">
+                  <ul className="mt-2 space-y-1.5 lg:mt-3">
                     {list.map((session) => (
                       <li key={session.id}>{sessionButton(session, "block")}</li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-[12px] text-faint lg:mt-2" aria-hidden>
+                  <p className="text-[12px] text-line2 lg:mt-3" aria-hidden>
                     —
                   </p>
                 )}
@@ -297,7 +277,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
 
       {/* ------------------------------------------------ day */}
       {view === "day" ? (
-        <div key={cursor} className="animate-fade mt-4" data-day={cursor}>
+        <div key={cursor} className="animate-fade mt-5" data-day={cursor}>
           {isOff(cursor) ? <p className="mb-2">{offTag}</p> : null}
           {dayList(cursor)}
         </div>
@@ -305,10 +285,10 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
 
       {/* ------------------------------------------------ month: the grid, then the chosen day */}
       {view === "month" ? (
-        <div key={range.from} className="animate-fade mt-4">
-          <div className="grid grid-cols-7 gap-1 pb-1" aria-hidden>
+        <div key={range.from} className="animate-fade mt-5">
+          <div className="grid grid-cols-7 gap-1 pb-1.5" aria-hidden>
             {weekDays(cursor).map((key) => (
-              <span key={key} className="text-center text-[11px] font-semibold uppercase text-faint">
+              <span key={key} className="text-center text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
                 <span className="sm:hidden">{weekdayNarrow(key, locale)}</span>
                 <span className="max-sm:hidden">{weekdayShort(key, locale)}</span>
               </span>
@@ -333,21 +313,21 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
                     aria-pressed={active}
                     aria-label={c.sessions.dayLabel(dayLabel(key, locale), c.sessions.count(list.length))}
                     className={clsx(
-                      "press flex min-h-[58px] min-w-0 flex-col items-stretch gap-1 rounded-xl border p-1 text-left sm:min-h-[84px] sm:p-1.5",
-                      active ? "border-ink bg-sand" : "border-line bg-paper hover:border-line2",
-                      !inMonth && "opacity-45",
-                      isOff(key) && !active && "bg-warn-soft/50",
+                      "press flex min-h-[58px] min-w-0 flex-col items-stretch gap-1 rounded-[14px] p-1 text-left sm:min-h-[84px] sm:p-1.5",
+                      active ? "bg-sand2 ring-1 ring-inset ring-ink" : "bg-sand/60 hover:bg-sand",
+                      !inMonth && "opacity-35",
                     )}
                     data-day={key}
                   >
                     <span
                       className={clsx(
                         "inline-flex h-6 min-w-6 items-center justify-center self-start rounded-full px-1 text-[12.5px] font-semibold tabular",
-                        isToday ? "bg-bold text-white" : "text-ink",
+                        isToday ? "bg-volt text-black" : "text-ink",
                       )}
                     >
                       {dayNumber(key)}
                     </span>
+                    {isOff(key) ? <CalendarOff size={11} aria-hidden className="mx-1 text-muted" /> : null}
                     {/* phones: one dot per session · wider screens: the first two sessions */}
                     <span className="flex flex-wrap gap-0.5 px-0.5 sm:hidden" aria-hidden>
                       {list.slice(0, 4).map((session) => (
@@ -366,7 +346,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
                 );
               })}
           </div>
-          <div className="mt-4" data-day={cursor}>
+          <div className="mt-5" data-day={cursor}>
             <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] font-semibold text-ink">
               {c.sessions.sessionsOf(dayLabel(cursor, locale))}
               {isOff(cursor) ? offTag : null}
@@ -377,7 +357,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
       ) : null}
 
       {/* nothing in this period: where the next session is */}
-      {count === 0 && view !== "day" ? <p className="mt-3 rounded-2xl bg-sand px-4 py-3.5 text-[14px] text-muted">{view === "week" ? c.sessions.noneWeek : c.sessions.noneMonth}</p> : null}
+      {count === 0 && view !== "day" ? <p className="mt-4 rounded-[18px] bg-sand px-4 py-3.5 text-[14px] text-muted">{view === "week" ? c.sessions.noneWeek : c.sessions.noneMonth}</p> : null}
       {next ? (
         <button
           type="button"
@@ -385,7 +365,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
             setCursor(next);
             setSelectedId(null);
           }}
-          className="press mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-ink px-4 py-2 text-left text-[13px] font-semibold text-paper hover:bg-ink3"
+          className="press mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-ink px-4 py-2 text-left text-[13px] font-semibold text-black hover:bg-ink3"
           data-testid="calendar-next-session"
         >
           <span className="capitalize-first">{c.sessions.nextSession(dayLabelShort(next, locale))}</span>
@@ -395,7 +375,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
 
       {/* ------------------------------------------------ the session that was clicked */}
       {selected ? (
-        <div key={selected.id} className="animate-fade-up mt-4 rounded-[22px] border border-line bg-sand p-4" aria-live="polite" data-testid="calendar-details">
+        <div key={selected.id} className="animate-fade-up mt-5 rounded-[22px] bg-sand p-4" aria-live="polite" data-testid="calendar-details">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="eyebrow text-muted">{c.sessions.details}</p>
@@ -406,7 +386,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
               type="button"
               onClick={() => setSelectedId(null)}
               aria-label={t.common.actions.close}
-              className="press -mr-1 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink2 hover:bg-paper"
+              className="press -mr-1 -mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink2 hover:bg-sand2"
             >
               <X size={18} aria-hidden />
             </button>
@@ -432,7 +412,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
         </div>
       ) : null}
 
-      <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3 text-[12px] text-muted" aria-label={c.sessions.legend}>
+      <ul className="mt-5 flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3.5 text-[12px] text-muted" aria-label={c.sessions.legend}>
         {LEGEND.map((status) => (
           <li key={status} className="inline-flex items-center gap-1.5">
             <span aria-hidden className={clsx("h-2 w-2 rounded-full", STATUS_STYLE[status].dot)} />

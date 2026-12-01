@@ -10,6 +10,7 @@ import { ChoiceChip, Field, Input, Select, Switch, Textarea } from "@/components
 import { Sheet } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { saveVenueAction } from "@/lib/actions/venues";
+import { savePartnerDetailsAction } from "./partner-action";
 import { CLUB_FEATURES, isPlaceFeature, SPOT_FEATURES, VENUE_CATEGORIES } from "@/lib/domain";
 import { localizedName } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
@@ -33,6 +34,9 @@ export type EditableVenue = {
   partner_status: string;
   claim_status: string;
   is_published: boolean;
+  brand_initials?: string | null;
+  partner_offer?: string | null;
+  opening_hours?: string | null;
 };
 
 export type SportOption = { slug: string; name_fr: string; name_en: string };
@@ -95,7 +99,7 @@ export function VenueEditor({ venue, sports, defaultCategory = "gym" }: { venue?
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`${t.common.actions.edit} — ${venue.name}`}
-          className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-ink2 hover:bg-sand"
+          className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-ink2 transition-colors hover:bg-sand hover:text-ink focus-visible:!rounded-full"
           data-testid="venue-edit"
         >
           <PencilLine size={17} aria-hidden />
@@ -166,7 +170,7 @@ export function VenueEditor({ venue, sports, defaultCategory = "gym" }: { venue?
             </div>
             {!isSpot ? (
               <fieldset>
-                <legend className="mb-1 text-[13.5px] font-medium text-ink">{v.sports}</legend>
+                <legend className="mb-1 text-[13px] font-semibold text-ink2">{v.sports}</legend>
                 <p className="mb-2.5 text-[12.5px] leading-snug text-muted">{v.sportsHint}</p>
                 <div className="flex flex-wrap gap-2">
                   {sports.map((sport) => (
@@ -179,7 +183,7 @@ export function VenueEditor({ venue, sports, defaultCategory = "gym" }: { venue?
             ) : null}
             {featureOptions.length ? (
               <fieldset>
-                <legend className="mb-2.5 text-[13.5px] font-medium text-ink">{isSpot ? v.spotFeatures : v.clubFeatures}</legend>
+                <legend className="mb-2.5 text-[13px] font-semibold text-ink2">{isSpot ? v.spotFeatures : v.clubFeatures}</legend>
                 <div className="flex flex-wrap gap-2">
                   {featureOptions.map((feature) => (
                     <ChoiceChip key={feature} name="features" value={feature} defaultChecked={venue?.facilities.includes(feature)}>
@@ -211,6 +215,37 @@ export function VenueEditor({ venue, sports, defaultCategory = "gym" }: { venue?
             </div>
           </div>
         </ActionForm>
+
+        {/* A second, separate form: the partner's monogram, offer and hours are saved on their own. */}
+        {venue ? (
+          <section className="mt-8 border-t border-line pt-6" data-testid="venue-partner-section">
+            <h3 className="display text-[19px] text-ink">{v.partnerSection}</h3>
+            {venue.partner_status === "partner" ? (
+              <>
+                <p className="mt-2 text-[13px] leading-relaxed text-muted">{v.partnerSectionHint}</p>
+                <ActionForm action={savePartnerDetailsAction} success={v.partnerSaved} onSuccess={() => router.refresh()} className="mt-4 space-y-4">
+                  <input type="hidden" name="id" value={venue.id} />
+                  <div className="grid gap-4 sm:grid-cols-[140px_1fr]">
+                    <Field label={v.brandInitials} hint={v.brandInitialsHint}>
+                      <Input name="brand_initials" maxLength={3} defaultValue={venue.brand_initials ?? ""} autoCapitalize="characters" autoComplete="off" className="uppercase" />
+                    </Field>
+                    <Field label={v.partnerOffer} hint={v.partnerOfferHint} optional={t.common.optional}>
+                      <Input name="partner_offer" maxLength={60} defaultValue={venue.partner_offer ?? ""} autoComplete="off" />
+                    </Field>
+                  </div>
+                  <Field label={v.openingHours} hint={v.openingHoursHint} optional={t.common.optional}>
+                    <Input name="opening_hours" maxLength={200} defaultValue={venue.opening_hours ?? ""} autoComplete="off" />
+                  </Field>
+                  <SubmitButton variant="secondary" block data-testid="venue-partner-save">
+                    {v.partnerSave}
+                  </SubmitButton>
+                </ActionForm>
+              </>
+            ) : (
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">{v.partnerSectionOff}</p>
+            )}
+          </section>
+        ) : null}
       </Sheet>
     </>
   );

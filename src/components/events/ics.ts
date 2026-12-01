@@ -79,7 +79,7 @@ export function buildIcs(event: IcsEvent, options: { url: string; labels: IcsLab
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Bold Up//Events//FR",
+    "PRODID:-//BoldUP//Events//FR",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

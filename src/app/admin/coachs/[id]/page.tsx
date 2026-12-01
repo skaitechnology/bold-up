@@ -48,8 +48,8 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
   const eventLabel = (value: string) => (value in t.pro.documents.events ? t.pro.documents.events[value as keyof typeof t.pro.documents.events] : value);
 
   return (
-    <div className="space-y-6">
-      <Link href="/admin/coachs" className="inline-flex items-center gap-2 text-[14px] font-medium text-muted hover:text-ink">
+    <div className="space-y-8">
+      <Link href="/admin/coachs" className="press inline-flex min-h-9 items-center gap-2 text-[14px] font-medium text-muted transition-colors hover:text-ink">
         <ArrowLeft size={16} aria-hidden />
         {a.back}
       </Link>
@@ -57,7 +57,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
       {/* ------------------------------------------------ header */}
       <header className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
         <div className="flex min-w-0 items-center gap-4">
-          <Avatar src={mediaUrl(coach.photo_path)} name={coach.display_name || coach.profiles?.email || "?"} size={72} />
+          <Avatar src={mediaUrl(coach.photo_path)} name={coach.display_name || coach.profiles?.email || "?"} size={84} />
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={VERIFICATION_TONES[status]} data-testid="coach-status">
@@ -70,8 +70,8 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
               ) : null}
               {coach.is_demo ? <DemoBadge label={t.common.demo} className="!h-7 !px-2.5" /> : null}
             </div>
-            <h1 className="display mt-2 truncate text-[30px] text-ink md:text-[40px]">{coach.display_name || "—"}</h1>
-            <p className="mt-1 truncate text-[14.5px] text-muted">{coach.headline}</p>
+            <h1 className="display mt-3 truncate text-[34px] text-ink md:text-[46px]">{coach.display_name || "—"}</h1>
+            <p className="mt-2 truncate text-[14.5px] text-muted">{coach.headline}</p>
           </div>
         </div>
         <ButtonLink href={`/coach/${coach.slug}`} variant="secondary" iconRight={ExternalLink} target="_blank">
@@ -85,13 +85,13 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
         </Notice>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-8">
-        <div className="min-w-0 space-y-6">
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-12">
+        <div className="min-w-0 space-y-12">
           {/* ------------------------------------------------ documents */}
           <section>
-            <h2 className="mb-3 text-[18px] font-semibold tracking-tight text-ink">{a.documents}</h2>
+            <h2 className="display mb-4 text-[24px] text-ink">{a.documents}</h2>
             {documents.length === 0 ? (
-              <p className="rounded-[22px] border border-dashed border-line2 bg-paper/60 px-5 py-6 text-[14.5px] text-muted">{a.noDocuments}</p>
+              <p className="rounded-[24px] border border-line px-5 py-6 text-[14.5px] text-muted">{a.noDocuments}</p>
             ) : (
               <ul className="space-y-4">
                 {documents.map((document) => {
@@ -102,14 +102,14 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                       <Card className="p-5 md:p-6">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-3.5">
-                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sand text-ink2">
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-line bg-sand text-ink2">
                               <FileText size={19} aria-hidden />
                             </span>
                             <div className="min-w-0">
-                              <p className="flex flex-wrap items-center gap-2 text-[16px] font-semibold text-ink">
+                              <p className="flex flex-wrap items-center gap-2 font-display text-[17px] font-bold tracking-[-0.015em] text-ink">
                                 {typeName(document.type_code)}
                                 {type?.is_required ? (
-                                  <Badge tone="ink" size="sm">
+                                  <Badge tone="outline" size="sm">
                                     {t.pro.documents.required}
                                   </Badge>
                                 ) : null}
@@ -138,7 +138,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                             href={`/api/documents/${document.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="press inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-paper hover:bg-ink/88"
+                            className="press inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-black transition-colors hover:bg-ink3 focus-visible:!rounded-full"
                             data-testid="open-document"
                           >
                             <ExternalLink size={16} aria-hidden />
@@ -151,7 +151,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                         </div>
 
                         {report ? (
-                          <div className="mt-5 rounded-2xl bg-sand p-4">
+                          <div className="mt-5 rounded-2xl border border-line bg-sand p-4">
                             <p className="flex flex-wrap items-center gap-2 text-[13.5px] font-semibold text-ink">
                               {a.precheck}
                               <Badge tone={report.passed ? "success" : "danger"} size="sm">
@@ -161,7 +161,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                             <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">
                               {report.checks.map((check) => (
                                 <li key={check.code} className="flex items-center gap-2 text-[13.5px] text-ink2">
-                                  {check.passed ? <Check size={14} aria-hidden className="shrink-0 text-success" /> : <X size={14} aria-hidden className="shrink-0 text-danger" />}
+                                  {check.passed ? <Check size={14} aria-hidden className="shrink-0 text-volt" /> : <X size={14} aria-hidden className="shrink-0 text-danger" />}
                                   {a.checks[check.code]}
                                 </li>
                               ))}
@@ -212,17 +212,17 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
           </section>
 
           {/* ------------------------------------------------ qualifications */}
-          <Card className="p-5 md:p-6">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">{a.qualifications}</h2>
+          <section>
+            <h2 className="display text-[24px] text-ink">{a.qualifications}</h2>
             {coach.coach_qualifications.length === 0 ? (
               <p className="mt-3 text-[14px] text-muted">{a.noQualifications}</p>
             ) : (
-              <ul className="mt-4 space-y-2.5">
+              <ul className="mt-4 divide-y divide-line border-y border-line">
                 {coach.coach_qualifications.map((qualification) => {
                   const verified = qualification.status === "verified";
                   return (
-                    <li key={qualification.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-line px-4 py-3" data-testid="admin-qualification">
-                      <span className={verified ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold-ink" : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sand text-muted"}>
+                    <li key={qualification.id} className="flex flex-wrap items-center gap-3 px-2 py-4" data-testid="admin-qualification">
+                      <span className={verified ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-volt-soft text-volt ring-1 ring-inset ring-volt-line" : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-sand text-muted"}>
                         {verified ? <ShieldCheck size={18} aria-hidden /> : <GraduationCap size={18} aria-hidden />}
                       </span>
                       <div className="min-w-0 flex-1">
@@ -244,15 +244,15 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                 })}
               </ul>
             )}
-          </Card>
+          </section>
 
           {/* ------------------------------------------------ profile */}
-          <Card className="p-5 md:p-6">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">{a.profile}</h2>
-            <p className="mt-3 whitespace-pre-line text-[14.5px] leading-relaxed text-ink2">{coach.bio || a.noBio}</p>
-            <dl className="mt-5 grid gap-4 text-[14px] sm:grid-cols-2">
+          <section>
+            <h2 className="display text-[24px] text-ink">{a.profile}</h2>
+            <p className="mt-4 max-w-2xl whitespace-pre-line text-[15px] leading-relaxed text-ink2">{coach.bio || a.noBio}</p>
+            <dl className="mt-6 grid gap-x-10 gap-y-5 border-t border-line pt-6 text-[14px] sm:grid-cols-2">
               <div>
-                <dt className="text-[12.5px] font-semibold uppercase tracking-wide text-faint">{t.pro.profile.sports}</dt>
+                <dt className="eyebrow text-faint">{t.pro.profile.sports}</dt>
                 <dd className="mt-1 text-ink2">
                   {coach.coach_sports
                     .map((entry) => entry.sports)
@@ -262,11 +262,11 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                 </dd>
               </div>
               <div>
-                <dt className="text-[12.5px] font-semibold uppercase tracking-wide text-faint">{t.pro.profile.sections.location}</dt>
+                <dt className="eyebrow text-faint">{t.pro.profile.sections.location}</dt>
                 <dd className="mt-1 text-ink2">{coach.city ? `${coach.city} ${coach.postal_code ?? ""} · ${coach.service_radius_km} km` : "—"}</dd>
               </div>
               <div className="sm:col-span-2">
-                <dt className="text-[12.5px] font-semibold uppercase tracking-wide text-faint">{t.pro.profile.sections.services}</dt>
+                <dt className="eyebrow text-faint">{t.pro.profile.sections.services}</dt>
                 <dd className="mt-1">
                   {services.length === 0 ? (
                     "—"
@@ -285,21 +285,21 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                 </dd>
               </div>
             </dl>
-          </Card>
+          </section>
 
           {/* ------------------------------------------------ history */}
-          <Card className="p-5 md:p-6">
-            <h2 className="text-[17px] font-semibold tracking-tight text-ink">{a.history}</h2>
+          <section>
+            <h2 className="display text-[24px] text-ink">{a.history}</h2>
             {events.length === 0 ? (
               <p className="mt-3 text-[14px] text-muted">{a.historyEmpty}</p>
             ) : (
-              <ol className="mt-4 space-y-3.5" data-testid="verification-history">
+              <ol className="mt-5 space-y-5 border-l border-line pl-5" data-testid="verification-history">
                 {events.map((event) => {
                   const document = documents.find((item) => item.id === event.document_id);
                   const subject = event.scope === "profile" ? t.pro.documents.profileEvent : document ? typeName(document.type_code) : event.scope === "document" && event.note ? typeName(event.note) : "";
                   return (
-                    <li key={event.id} className="flex gap-3 text-[14px]">
-                      <span className={event.actor_role === "admin" ? "mt-1.5 h-2 w-2 shrink-0 rounded-full bg-gold" : "mt-1.5 h-2 w-2 shrink-0 rounded-full bg-line2"} />
+                    <li key={event.id} className="relative flex gap-3 text-[14px]">
+                      <span aria-hidden className={event.actor_role === "admin" ? "absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-volt ring-4 ring-black" : "absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-line2 ring-4 ring-black"} />
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink2">
                           <span className="font-medium text-ink">{event.is_internal ? a.externalCheck : eventLabel(event.to_status)}</span>
@@ -314,41 +314,41 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                           ) : null}
                         </p>
                         {event.note && (event.actor_role === "admin" || event.scope === "qualification") ? <p className="mt-0.5 text-[13.5px] text-muted">{event.note}</p> : null}
-                        <p className="text-[12px] text-faint">{formatDateTimeCompact(event.created_at, locale)}</p>
+                        <p className="tabular mt-0.5 text-[12px] text-faint">{formatDateTimeCompact(event.created_at, locale)}</p>
                       </div>
                     </li>
                   );
                 })}
               </ol>
             )}
-          </Card>
+          </section>
         </div>
 
         {/* ------------------------------------------------ decision column */}
-        <aside className="min-w-0 space-y-5 lg:sticky lg:top-8 lg:self-start">
-          <section className="on-dark rounded-[26px] bg-ink p-5 text-paper md:p-6" data-testid="decision-panel">
-            <h2 className="display text-[22px]">{a.decisionTitle}</h2>
-            <p className="mt-2 text-[14px] leading-relaxed text-white/70">{a.decisionText}</p>
+        <aside className="min-w-0 space-y-6 lg:sticky lg:top-8 lg:self-start">
+          <section className="rounded-[24px] border border-line2 bg-paper p-5 md:p-6" data-testid="decision-panel">
+            <h2 className="display text-[24px] text-ink">{a.decisionTitle}</h2>
+            <p className="mt-2.5 text-[14px] leading-relaxed text-muted">{a.decisionText}</p>
 
-            <ul className="mt-5 space-y-1.5">
+            <ul className="mt-5 space-y-2">
               {CHECKLIST_KEYS.map((key) => (
                 <li key={key} className="flex items-center gap-2.5 text-[13.5px]">
-                  {checklist[key] ? <Check size={15} aria-hidden className="shrink-0 text-gold" /> : <X size={15} aria-hidden className="shrink-0 text-white/40" />}
-                  <span className={checklist[key] ? "text-white/85" : "text-white/50"}>{t.pro.dashboard.checklist[key]}</span>
+                  {checklist[key] ? <Check size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-volt" /> : <X size={15} aria-hidden className="shrink-0 text-faint" />}
+                  <span className={checklist[key] ? "text-ink2" : "text-faint"}>{t.pro.dashboard.checklist[key]}</span>
                 </li>
               ))}
-              <li className="flex items-center gap-2.5 border-t border-white/12 pt-2.5 text-[13.5px] font-semibold">
-                {checklist.documents_approved ? <Check size={15} aria-hidden className="shrink-0 text-gold" /> : <X size={15} aria-hidden className="shrink-0 text-white/40" />}
-                <span className={checklist.documents_approved ? "text-white" : "text-white/60"} data-testid="documents-approved" data-value={checklist.documents_approved ? "true" : "false"}>
+              <li className="flex items-center gap-2.5 border-t border-line pt-3 text-[13.5px] font-semibold">
+                {checklist.documents_approved ? <Check size={15} strokeWidth={2.6} aria-hidden className="shrink-0 text-volt" /> : <X size={15} aria-hidden className="shrink-0 text-faint" />}
+                <span className={checklist.documents_approved ? "text-ink" : "text-muted"} data-testid="documents-approved" data-value={checklist.documents_approved ? "true" : "false"}>
                   {a.documents} : {(checklist.documents_approved ? t.common.documentStatus.approved : t.common.documentStatus.awaiting_review).toLowerCase()}
                 </span>
               </li>
             </ul>
 
             {status === "awaiting_review" && !canApprove ? (
-              <div className="mt-5 rounded-2xl bg-white/10 px-4 py-3 text-[13.5px] leading-relaxed" data-testid="approve-blockers">
-                <p className="font-semibold">{a.cannotApprove}</p>
-                <ul className="mt-1 list-disc pl-4 text-white/80">
+              <div className="mt-5 rounded-2xl border border-line2 bg-sand px-4 py-3 text-[13.5px] leading-relaxed" data-testid="approve-blockers">
+                <p className="font-semibold text-ink">{a.cannotApprove}</p>
+                <ul className="mt-1 list-disc pl-4 text-ink2 marker:text-faint">
                   {blockers.map((blocker) => (
                     <li key={blocker}>{blocker}</li>
                   ))}
@@ -359,51 +359,44 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
             {status === "awaiting_review" || status === "approved" || status === "suspended" ? (
               <ActionForm action={decideCoachAction} success={a.decided} className="mt-5 space-y-3" data-testid="decision-form">
                 <input type="hidden" name="coachId" value={coach.id} />
-                <label className="block">
-                  <span className="mb-1.5 block text-[13px] font-semibold">{a.decisionNote}</span>
-                  <textarea
-                    name="note"
-                    rows={3}
-                    maxLength={1000}
-                    placeholder={a.decisionNotePlaceholder}
-                    className="w-full resize-y rounded-2xl border border-white/20 bg-white/8 px-4 py-3 text-[15px] text-white outline-none placeholder:text-white/40 focus:border-white"
-                  />
-                </label>
+                <Field label={a.decisionNote}>
+                  <Textarea name="note" rows={3} maxLength={1000} placeholder={a.decisionNotePlaceholder} />
+                </Field>
                 <div className="flex flex-col gap-2">
                   {status === "awaiting_review" ? (
                     <>
-                      <SubmitButton name="decision" value="approve" variant="inverse" size="lg" block disabled={!canApprove} data-testid="coach-approve">
+                      <SubmitButton name="decision" value="approve" size="lg" block disabled={!canApprove} data-testid="coach-approve">
                         <ShieldCheck size={17} aria-hidden />
                         {a.approve}
                       </SubmitButton>
-                      <SubmitButton name="decision" value="request_changes" variant="outline-inverse" block data-testid="coach-request-changes">
+                      <SubmitButton name="decision" value="request_changes" variant="secondary" block data-testid="coach-request-changes">
                         {a.requestChanges}
                       </SubmitButton>
-                      <SubmitButton name="decision" value="reject" variant="outline-inverse" block data-testid="coach-reject">
+                      <SubmitButton name="decision" value="reject" variant="danger" block data-testid="coach-reject">
                         {a.reject}
                       </SubmitButton>
                     </>
                   ) : status === "approved" ? (
                     <>
-                      <SubmitButton name="decision" value="request_changes" variant="outline-inverse" block>
+                      <SubmitButton name="decision" value="request_changes" variant="secondary" block>
                         {a.requestChanges}
                       </SubmitButton>
-                      <SubmitButton name="decision" value="suspend" variant="outline-inverse" block>
+                      <SubmitButton name="decision" value="suspend" variant="danger" block>
                         {a.suspend}
                       </SubmitButton>
                     </>
                   ) : (
-                    <SubmitButton name="decision" value="reinstate" variant="inverse" block>
+                    <SubmitButton name="decision" value="reinstate" block>
                       {a.reinstate}
                     </SubmitButton>
                   )}
                 </div>
               </ActionForm>
             ) : (
-              <p className="mt-5 rounded-2xl bg-white/10 px-4 py-3 text-[13.5px] text-white/80">{a.blockers.status}.</p>
+              <p className="mt-5 rounded-2xl border border-line2 bg-sand px-4 py-3 text-[13.5px] text-ink2 first-letter:uppercase">{a.blockers.status}.</p>
             )}
             {coach.review_note ? (
-              <p className="mt-4 text-[13px] text-white/60">
+              <p className="mt-4 text-[13px] leading-relaxed text-muted">
                 {a.decisionNote} : « {coach.review_note} »
               </p>
             ) : null}
@@ -412,7 +405,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
           {status === "approved" ? (
             <Card className="flex items-center justify-between gap-3 p-5">
               <div>
-                <p className="text-[14.5px] font-semibold text-ink">{a.listing}</p>
+                <p className="font-display text-[16px] font-bold tracking-[-0.01em] text-ink">{a.listing}</p>
                 <p className="text-[13px] text-muted">{coach.is_published ? t.admin.coaches.published : t.admin.coaches.hidden}</p>
               </div>
               <ActionButton
@@ -424,8 +417,8 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
           ) : null}
 
           <Card className="p-5">
-            <h2 className="text-[15px] font-semibold text-ink">{a.account}</h2>
-            <dl className="mt-3 space-y-2 text-[13.5px]">
+            <h2 className="eyebrow text-faint">{a.account}</h2>
+            <dl className="mt-4 space-y-2.5 text-[13.5px]">
               {[
                 [a.email, coach.profiles?.email ?? "—"],
                 [a.registered, formatDate(coach.created_at, locale)],
@@ -441,8 +434,8 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
           </Card>
 
           <Card className="p-5">
-            <h2 className="flex items-center gap-2 text-[15px] font-semibold text-ink">
-              <Landmark size={16} aria-hidden />
+            <h2 className="eyebrow flex items-center gap-2 text-faint">
+              <Landmark size={14} aria-hidden />
               {a.regulatoryTitle}
             </h2>
             <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{a.regulatoryText}</p>
@@ -450,7 +443,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
               href="https://portail-educateurs-etablissements.sports.gouv.fr/"
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink underline underline-offset-4"
+              className="mt-3 inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink underline decoration-line2 underline-offset-[5px] transition-colors hover:decoration-volt"
             >
               {a.regulatoryLink}
               <ExternalLink size={13} aria-hidden />

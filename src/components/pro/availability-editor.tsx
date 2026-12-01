@@ -13,7 +13,7 @@ type Range = { start: string; end: string };
 type Week = Record<number, Range[]>;
 
 const timeClass =
-  "h-11 w-[104px] rounded-xl border border-line2 bg-paper px-3 text-[15px] tabular text-ink outline-none focus:border-ink focus:ring-4 focus:ring-ink/8";
+  "h-11 w-[104px] rounded-2xl border border-line2 bg-paper px-3 text-[16px] tabular text-ink outline-none focus:border-ink md:text-[15px]";
 
 function nextRange(ranges: Range[]): Range {
   const last = ranges[ranges.length - 1];
@@ -90,7 +90,7 @@ export function AvailabilityEditor({ initial }: { initial: { weekday: number; st
                       type="button"
                       onClick={() => update(day, ranges.filter((_, i) => i !== index))}
                       aria-label={a.removeRange}
-                      className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger"
+                      className="press inline-flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-danger-soft hover:text-danger"
                     >
                       <X size={17} aria-hidden />
                     </button>
@@ -101,7 +101,7 @@ export function AvailabilityEditor({ initial }: { initial: { weekday: number; st
                 type="button"
                 onClick={() => update(day, [...ranges, nextRange(ranges)])}
                 disabled={ranges.length >= 4}
-                className="press inline-flex h-10 items-center gap-1.5 self-start rounded-full px-3 text-[13.5px] font-semibold text-ink hover:bg-sand disabled:opacity-40 md:mt-0.5"
+                className="press inline-flex h-11 items-center gap-1.5 self-start rounded-full border border-line2 px-3.5 text-[13.5px] font-semibold text-ink hover:border-ink disabled:opacity-40"
                 data-testid="add-range"
               >
                 <Plus size={16} aria-hidden />
@@ -111,7 +111,7 @@ export function AvailabilityEditor({ initial }: { initial: { weekday: number; st
           );
         })}
       </ul>
-      <Button onClick={save} loading={pending} className="mt-4" data-testid="availability-save">
+      <Button onClick={save} loading={pending} className="mt-5" data-testid="availability-save">
         {a.saveHours}
       </Button>
     </div>

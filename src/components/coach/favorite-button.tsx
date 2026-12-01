@@ -19,7 +19,8 @@ export function FavoriteButton({
   coachId: string;
   initial: boolean;
   signedIn: boolean;
-  variant?: "overlay" | "outline";
+  /** `overlay` sits on a photo, `outline` next to other buttons, `bare` in a list row. */
+  variant?: "overlay" | "outline" | "bare";
   className?: string;
 }) {
   const { t } = useI18n();
@@ -58,14 +59,18 @@ export function FavoriteButton({
       aria-pressed={favorite}
       aria-label={label}
       title={label}
+      data-testid="favorite-toggle"
       className={clsx(
         "press inline-flex shrink-0 items-center justify-center rounded-full",
-        variant === "overlay" && "h-10 w-10 bg-white/92 text-ink shadow-card backdrop-blur hover:bg-white",
-        variant === "outline" && "h-11 w-11 border border-line2 bg-paper text-ink hover:border-ink",
+        variant === "overlay" && "h-10 w-10 bg-black/55 text-white ring-1 ring-inset ring-white/20 backdrop-blur hover:bg-black/75",
+        variant === "outline" && "h-11 w-11 border border-line2 text-ink hover:border-ink hover:bg-sand",
+        variant === "bare" && "h-10 w-10 text-ink2 hover:bg-sand2 hover:text-ink",
+        favorite && "!text-volt",
         className,
       )}
     >
-      <Heart size={18} aria-hidden className={clsx(favorite && "fill-ink")} />
+      {/* the heart pops each time it changes state */}
+      <Heart key={String(favorite)} size={18} aria-hidden className={clsx(favorite && "animate-scale-in fill-volt")} />
     </button>
   );
 }

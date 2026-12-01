@@ -90,13 +90,13 @@ export function EventEditor({ event, sports }: { event?: EditableEvent; sports: 
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`${t.common.actions.edit} — ${event.name}`}
-          className="press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink2 hover:bg-sand"
+          className="press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink2 transition-colors hover:bg-sand hover:text-ink focus-visible:!rounded-full"
           data-testid="event-edit"
         >
           <PencilLine size={17} aria-hidden />
         </button>
       ) : (
-        <Button icon={Plus} variant="accent" onClick={() => setOpen(true)} data-testid="event-add">
+        <Button icon={Plus} onClick={() => setOpen(true)} data-testid="event-add">
           {a.add}
         </Button>
       )}

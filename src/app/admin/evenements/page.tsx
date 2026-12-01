@@ -4,6 +4,7 @@ import { CalendarX2, ExternalLink } from "lucide-react";
 import { EventEditor } from "@/components/admin/event-editor";
 import { EventIcon } from "@/components/brand/kind-icon";
 import { EventPublishToggle } from "@/components/events/publish-toggle";
+import { DateTile } from "@/components/events/event-card";
 import { eventDateLabel } from "@/components/events/utils";
 import { DeleteButton } from "@/components/pro/delete-button";
 import { Badge, DemoBadge } from "@/components/ui/badge";
@@ -33,17 +34,15 @@ export default async function AdminEventsPage() {
       {events.length === 0 ? (
         <EmptyState icon={CalendarX2} title={a.empty} />
       ) : (
-        <ul className="overflow-hidden rounded-[24px] border border-line bg-paper">
+        <ul className="stagger divide-y divide-line border-y border-line">
           {events.map((event) => {
             const kind = event.kind as EventKind;
             const over = (event.ends_on ?? event.starts_on) < today;
             return (
-              <li key={event.id} data-tone={kind} className="flex flex-wrap items-center gap-3 border-t border-line px-4 py-3.5 first:border-t-0 md:flex-nowrap md:px-5" data-testid="admin-event-row">
-                <span className="tone-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl">
-                  <EventIcon kind={kind} size={19} />
-                </span>
+              <li key={event.id} className="flex flex-wrap items-center gap-4 px-2 py-4 md:flex-nowrap" data-testid="admin-event-row">
+                <DateTile dateKey={event.starts_on} locale={locale} className={over || !event.is_published ? "opacity-45" : undefined} />
                 <div className="min-w-0 flex-1 basis-[200px]">
-                  <p className="flex flex-wrap items-center gap-2 text-[15.5px] font-semibold text-ink">
+                  <p className="flex flex-wrap items-center gap-2 font-display text-[16.5px] font-bold tracking-[-0.015em] text-ink">
                     <span className="truncate">{event.name}</span>
                     {event.is_demo ? <DemoBadge label={t.common.demo} /> : null}
                   </p>
@@ -51,10 +50,11 @@ export default async function AdminEventsPage() {
                     {[eventDateLabel({ startsOn: event.starts_on, endsOn: event.ends_on }, locale, t.events.dateRange), event.city].filter(Boolean).join(" · ")}
                   </p>
                   <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                    <Badge tone="tone" size="sm">
+                    <Badge tone="neutral" size="sm">
+                      <EventIcon kind={kind} size={12} />
                       {t.events.kinds[kind]}
                     </Badge>
-                    <Badge tone={event.is_published ? "success" : "warn"} size="sm">
+                    <Badge tone={event.is_published ? "success" : "outline"} size="sm">
                       {event.is_published ? a.published : a.unpublished}
                     </Badge>
                     {over ? (
@@ -70,7 +70,7 @@ export default async function AdminEventsPage() {
                     href={`/evenement/${event.slug}`}
                     target="_blank"
                     aria-label={`${t.common.actions.view} — ${event.name}`}
-                    className="press hidden h-10 w-10 items-center justify-center rounded-full text-ink2 hover:bg-sand sm:inline-flex"
+                    className="press hidden h-10 w-10 items-center justify-center rounded-full text-ink2 transition-colors hover:bg-sand hover:text-ink focus-visible:!rounded-full sm:inline-flex"
                   >
                     <ExternalLink size={16} aria-hidden />
                   </Link>

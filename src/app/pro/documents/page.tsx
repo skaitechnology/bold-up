@@ -6,7 +6,7 @@ import { DeleteButton } from "@/components/pro/delete-button";
 import { DocumentUpload } from "@/components/pro/document-upload";
 import { PrecheckResumer } from "@/components/pro/precheck-resumer";
 import { Badge, DemoBadge } from "@/components/ui/badge";
-import { Card, Notice, PageHeader } from "@/components/ui/misc";
+import { Notice } from "@/components/ui/misc";
 import { deleteDocumentAction } from "@/lib/actions/documents";
 import { requireCoach } from "@/lib/auth/session";
 import { getChecklist, getOwnCoach, listCoachDocuments, listDocumentTypes, listVerificationEvents } from "@/lib/data/pro";
@@ -64,21 +64,22 @@ export default async function ProDocumentsPage() {
   const stepLabels = [d.track.received, d.track.precheck, d.track.review, d.track.approved];
 
   return (
-    <div className="space-y-6">
+    <div>
       <PrecheckResumer documentIds={documents.filter((document) => document.status === "precheck_pending").map((document) => document.id)} />
-      <PageHeader title={d.title} text={d.text} />
+      <h1 className="display text-[36px] text-ink md:text-[54px]">{d.title}</h1>
+      <p className="mt-2.5 max-w-xl text-[15px] leading-relaxed text-muted">{d.text}</p>
 
       {/* how verification works */}
-      <Card className="p-5 md:p-7">
-        <h2 className="text-[16px] font-semibold tracking-tight text-ink">{d.howTitle}</h2>
-        <ol className="mt-4 grid gap-4 md:grid-cols-3">
+      <section className="mt-9 border-y border-line py-7">
+        <h2 className="eyebrow text-muted">{d.howTitle}</h2>
+        <ol className="mt-5 grid gap-6 md:grid-cols-3">
           {[
             { icon: Upload, ...d.how.one },
             { icon: ScanSearch, ...d.how.two },
             { icon: UserRoundCheck, ...d.how.three },
           ].map((step, index) => (
             <li key={step.title} className="flex gap-3.5">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sand text-ink">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink">
                 <step.icon size={18} aria-hidden />
               </span>
               <div>
@@ -90,39 +91,39 @@ export default async function ProDocumentsPage() {
             </li>
           ))}
         </ol>
-      </Card>
+      </section>
 
       {/* one block per document type */}
-      <div className="space-y-4">
+      <div className="divide-y divide-line">
         {types.map((type) => {
           const own = documents.filter((document) => document.type_code === type.code);
           return (
-            <Card key={type.code} className="p-5 md:p-7" data-testid={`doc-type-${type.code}`}>
+            <section key={type.code} className="py-8" data-testid={`doc-type-${type.code}`}>
               <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-[17px] font-semibold tracking-tight text-ink">{localizedName(type, locale)}</h2>
-                    <Badge tone={type.is_required ? "ink" : "outline"} size="sm">
+                  <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                    <h2 className="text-[18px] font-semibold tracking-tight text-ink">{localizedName(type, locale)}</h2>
+                    <span className={type.is_required ? "text-[10.5px] font-semibold uppercase tracking-[0.1em] text-volt" : "text-[10.5px] font-semibold uppercase tracking-[0.1em] text-faint"}>
                       {type.is_required ? d.required : d.recommended}
-                    </Badge>
+                    </span>
                   </div>
                   <p className="mt-1.5 max-w-xl text-[14px] leading-snug text-muted">{locale === "fr" ? type.hint_fr : type.hint_en}</p>
                 </div>
                 <div className="shrink-0">
-                  <DocumentUpload userId={user.id} typeCode={type.code} typeName={localizedName(type, locale)} hasExpiry={type.has_expiry} secondary={own.length > 0} />
+                  <DocumentUpload userId={user.id} typeCode={type.code} typeName={localizedName(type, locale)} hasExpiry={type.has_expiry} secondary={own.length > 0 || !type.is_required} />
                 </div>
               </div>
 
               {own.length === 0 ? (
-                <p className="mt-5 rounded-2xl bg-sand px-4 py-3.5 text-[14px] text-muted">{d.none}</p>
+                <p className="mt-4 text-[14px] text-faint">{d.none}</p>
               ) : (
                 <ul className="mt-5 space-y-3">
                   {own.map((document) => {
                     const track = progress(document.status);
                     return (
-                      <li key={document.id} className="rounded-[20px] border border-line p-4" data-testid="document-row" data-status={document.status}>
+                      <li key={document.id} className="rounded-[22px] bg-paper p-4 ring-1 ring-inset ring-line md:p-5" data-testid="document-row" data-status={document.status}>
                         <div className="flex items-start gap-3.5">
-                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-sand text-ink2">
+                          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink2">
                             <FileText size={19} aria-hidden />
                           </span>
                           <div className="min-w-0 flex-1">
@@ -150,11 +151,11 @@ export default async function ProDocumentsPage() {
                                 <span
                                   className={
                                     failed
-                                      ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-danger text-white"
+                                      ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-danger text-black"
                                       : done
-                                        ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ink text-paper"
+                                        ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-volt text-black"
                                         : running
-                                          ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gold-soft text-gold-ink"
+                                          ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-volt-soft text-volt"
                                           : "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sand2 text-faint"
                                   }
                                 >
@@ -208,25 +209,25 @@ export default async function ProDocumentsPage() {
                   })}
                 </ul>
               )}
-            </Card>
+            </section>
           );
         })}
       </div>
 
       {/* submit */}
-      <section className="on-dark rounded-[28px] bg-ink p-6 text-paper md:p-8" data-testid="submit-card">
+      <section className="mt-4 rounded-[28px] border border-line bg-night p-6 md:p-8" data-testid="submit-card">
         <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0 max-w-xl">
-            <h2 className="display text-[24px] md:text-[28px]">{d.submitTitle}</h2>
-            <p className="mt-2 text-[15px] leading-relaxed text-white/75">
+            <h2 className="display text-[26px] text-ink md:text-[30px]">{d.submitTitle}</h2>
+            <p className="mt-2 text-[15px] leading-relaxed text-ink2">
               {status === "approved" ? d.submitApproved : status === "awaiting_review" ? d.submitWaiting : complete ? d.submitReady : d.submitMissing}
             </p>
             {canSubmit && !complete ? (
               <ul className="mt-4 space-y-1.5">
                 {missing.map((key) => (
                   <li key={key}>
-                    <Link href={CHECKLIST_LINKS[key]} className="group inline-flex items-center gap-2 text-[14.5px] font-medium text-white underline-offset-4 hover:underline">
-                      <ChevronRight size={15} aria-hidden className="text-gold" />
+                    <Link href={CHECKLIST_LINKS[key]} className="group inline-flex items-center gap-2 text-[14.5px] font-medium text-ink underline-offset-4 hover:underline">
+                      <ChevronRight size={15} aria-hidden className="text-volt" />
                       {t.pro.dashboard.checklist[key]}
                     </Link>
                   </li>
@@ -239,18 +240,18 @@ export default async function ProDocumentsPage() {
               {t.common.verificationStatus.approved}
             </Badge>
           ) : status === "awaiting_review" ? (
-            <Badge tone="glass" icon={Clock}>
+            <Badge tone="outline" icon={Clock}>
               {t.common.verificationStatus.awaiting_review}
             </Badge>
           ) : canSubmit ? (
-            <SubmitProfileButton label={status === "draft" ? t.pro.dashboard.submit : t.pro.dashboard.resubmit} variant="inverse" disabled={!complete} />
+            <SubmitProfileButton label={status === "draft" ? t.pro.dashboard.submit : t.pro.dashboard.resubmit} variant="accent" disabled={!complete} />
           ) : null}
         </div>
       </section>
 
       {/* history */}
-      <Card className="p-5 md:p-7">
-        <h2 className="text-[16px] font-semibold tracking-tight text-ink">{d.historyTitle}</h2>
+      <section className="mt-12 border-t border-line pt-8">
+        <h2 className="eyebrow text-muted">{d.historyTitle}</h2>
         {events.length === 0 ? (
           <p className="mt-3 text-[14px] text-muted">{d.historyEmpty}</p>
         ) : (
@@ -270,14 +271,14 @@ export default async function ProDocumentsPage() {
                     {event.scope !== "document" || !event.note || document ? (
                       event.note && event.scope !== "qualification" && event.actor_role === "admin" ? <p className="text-[13px] text-muted">{event.note}</p> : null
                     ) : null}
-                    <p className="text-[12px] text-faint">{formatDateTimeCompact(event.created_at, locale)}</p>
+                    <p className="text-[12px] tabular text-faint">{formatDateTimeCompact(event.created_at, locale)}</p>
                   </div>
                 </li>
               );
             })}
           </ol>
         )}
-      </Card>
+      </section>
     </div>
   );
 }

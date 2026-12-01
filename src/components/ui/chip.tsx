@@ -3,29 +3,41 @@ import { clsx } from "clsx";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 /**
- * Filter chip. Give it a `tone` (a sport slug, a place category or an event kind) and the
- * selected state takes that colour; without one it falls back to ink.
+ * Filter chip: a hairline pill, volt when selected. `tone` (a sport slug, a place category,
+ * an event kind, "partner" or "listed") is passed down as `data-tone` so that an icon inside
+ * can use the tone utilities; the selected state itself is always volt.
+ *
+ * `quiet` is for the choice that is selected by default (« Tous », « Partout », « Toutes les
+ * dates »): it is shown as current with a white hairline, so that volt only appears once a
+ * person has actually narrowed something down. A row of filters at rest is not green.
  */
-export function chipClass({ active, size = "md", className }: { active?: boolean; size?: "sm" | "md"; className?: string } = {}) {
+export function chipClass({ active, quiet, size = "md", className }: { active?: boolean; quiet?: boolean; size?: "sm" | "md"; className?: string } = {}) {
   return clsx(
-    "press inline-flex shrink-0 select-none items-center gap-2 whitespace-nowrap rounded-full border font-medium",
+    "press inline-flex shrink-0 select-none items-center gap-2 whitespace-nowrap rounded-full border font-medium focus-visible:!rounded-full",
     size === "sm" ? "h-9 px-3.5 text-[13px]" : "h-10 px-4 text-[13.5px]",
-    active ? "tone-solid tone-border shadow-card" : "border-line2 bg-paper text-ink2 hover:border-ink",
+    // opaque on purpose: chips also float over the map and over photos
+    active
+      ? quiet
+        ? "border-ink3 bg-sand font-semibold text-ink"
+        : "border-volt bg-volt font-semibold text-black"
+      : "border-line2 bg-paper text-ink2 hover:border-faint hover:bg-sand hover:text-ink",
     className,
   );
 }
 
 type ChipProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & {
   active?: boolean;
+  /** Selected by default: shown as current without volt (see `chipClass`). */
+  quiet?: boolean;
   tone?: string;
   size?: "sm" | "md";
   className?: string;
   children: ReactNode;
 };
 
-export function Chip({ active, tone, size, className, children, type = "button", ...rest }: ChipProps) {
+export function Chip({ active, quiet, tone, size, className, children, type = "button", ...rest }: ChipProps) {
   return (
-    <button {...rest} type={type} aria-pressed={active} data-tone={tone} className={chipClass({ active, size, className })}>
+    <button {...rest} type={type} aria-pressed={active} data-tone={tone} className={chipClass({ active, quiet, size, className })}>
       {children}
     </button>
   );
@@ -35,6 +47,7 @@ export function Chip({ active, tone, size, className, children, type = "button",
 export function ChipLink({
   href,
   active,
+  quiet,
   tone,
   size,
   className,
@@ -43,6 +56,8 @@ export function ChipLink({
 }: {
   href: string;
   active?: boolean;
+  /** Selected by default: shown as current without volt (see `chipClass`). */
+  quiet?: boolean;
   tone?: string;
   size?: "sm" | "md";
   className?: string;
@@ -50,7 +65,7 @@ export function ChipLink({
   "data-testid"?: string;
 }) {
   return (
-    <Link {...rest} href={href} scroll={false} aria-current={active ? "true" : undefined} data-tone={tone} className={chipClass({ active, size, className })}>
+    <Link {...rest} href={href} scroll={false} aria-current={active ? "true" : undefined} data-tone={tone} className={chipClass({ active, quiet, size, className })}>
       {children}
     </Link>
   );

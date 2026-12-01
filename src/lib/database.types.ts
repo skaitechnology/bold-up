@@ -49,6 +49,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"availability_blocks": {
+                  Row: {
+                    "coach_id": string,"created_at": string,"ends_at": string,"id": string,"reason": string | null,"starts_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "coach_id": string,"created_at"?: string,"ends_at": string,"id"?: string,"reason"?: string | null,"starts_at": string
+                  }
+                  Update: {
+                    "coach_id"?: string,"created_at"?: string,"ends_at"?: string,"id"?: string,"reason"?: string | null,"starts_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "availability_blocks_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "availability_blocks_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "availability_blocks_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"availability_exceptions": {
                   Row: {
                     "coach_id": string,"ends_on": string,"id": string,"reason": string | null,"starts_on": string
@@ -66,6 +98,18 @@ isOneToOne: false
       columns: ["coach_id"]
 isOneToOne: false
       referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "availability_exceptions_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "availability_exceptions_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     }
                   ]
@@ -86,6 +130,18 @@ isOneToOne: false
       columns: ["coach_id"]
 isOneToOne: false
       referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "availability_rules_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "availability_rules_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     }
                   ]
@@ -120,6 +176,18 @@ isOneToOne: false
       referencedRelation: "coach_profiles"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "bookings_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bookings_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "bookings_customer_id_fkey"
       columns: ["customer_id"]
 isOneToOne: false
@@ -136,6 +204,18 @@ isOneToOne: false
       columns: ["service_id"]
 isOneToOne: false
       referencedRelation: "coach_services"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bookings_service_id_fkey"
+      columns: ["service_id"]
+isOneToOne: false
+      referencedRelation: "coach_services_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "bookings_service_id_fkey"
+      columns: ["service_id"]
+isOneToOne: false
+      referencedRelation: "coach_services_public"
       referencedColumns: ["id"]
     }
                   ]
@@ -156,6 +236,18 @@ isOneToOne: false
       columns: ["coach_id"]
 isOneToOne: false
       referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_documents_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_documents_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "coach_documents_reviewed_by_fkey"
@@ -195,18 +287,30 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "coach_profiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_media_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_media_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
     }
                   ]
                 },"coach_profiles": {
                   Row: {
-                    "accepting_bookings": boolean,"at_gym": boolean,"at_home": boolean,"bio": string,"city": string | null,"created_at": string,"display_name": string,"experience": string,"formats": (string)[],"headline": string,"id": string,"instagram": string | null,"is_demo": boolean,"is_published": boolean,"lat": number | null,"levels": (string)[],"lng": number | null,"min_notice_hours": number,"online": boolean,"outdoor": boolean,"photo_path": string | null,"postal_code": string | null,"review_note": string | null,"service_radius_km": number,"slot_step_min": number,"slug": string,"submitted_at": string | null,"training_school": string | null,"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"],"verified_at": string | null,"verified_by": string | null,"website": string | null,"years_experience": number | null
+                    "accepting_bookings": boolean,"at_company": boolean,"at_gym": boolean,"at_home": boolean,"bio": string,"birth_date": string | null,"cancel_fee_pct": number,"cancel_free_hours": number,"city": string | null,"created_at": string,"departments": (string)[],"display_name": string,"experience": string,"formats": (string)[],"headline": string,"hidden_fields": (string)[],"id": string,"instagram": string | null,"interventions": string,"is_demo": boolean,"is_published": boolean,"languages": (string)[],"lat": number | null,"levels": (string)[],"lng": number | null,"min_notice_hours": number,"monthly_price_cents": number | null,"monthly_sessions": number | null,"not_provided": (string)[],"notification_prefs": NonNullable<Json>,"online": boolean,"outdoor": boolean,"palmares": string,"photo_path": string | null,"plan": string,"postal_code": string | null,"prices_hidden": boolean,"review_note": string | null,"sap_declared": boolean,"service_radius_km": number,"slot_step_min": number,"slug": string,"socials": NonNullable<Json>,"socials_hidden": boolean,"specialties": (string)[],"submitted_at": string | null,"training_school": string | null,"travel_modes": (string)[],"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"],"verified_at": string | null,"verified_by": string | null,"website": string | null,"years_experience": number | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepting_bookings"?: boolean,"at_gym"?: boolean,"at_home"?: boolean,"bio"?: string,"city"?: string | null,"created_at"?: string,"display_name"?: string,"experience"?: string,"formats"?: (string)[],"headline"?: string,"id": string,"instagram"?: string | null,"is_demo"?: boolean,"is_published"?: boolean,"lat"?: number | null,"levels"?: (string)[],"lng"?: number | null,"min_notice_hours"?: number,"online"?: boolean,"outdoor"?: boolean,"photo_path"?: string | null,"postal_code"?: string | null,"review_note"?: string | null,"service_radius_km"?: number,"slot_step_min"?: number,"slug": string,"submitted_at"?: string | null,"training_school"?: string | null,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"],"verified_at"?: string | null,"verified_by"?: string | null,"website"?: string | null,"years_experience"?: number | null
+                    "accepting_bookings"?: boolean,"at_company"?: boolean,"at_gym"?: boolean,"at_home"?: boolean,"bio"?: string,"birth_date"?: string | null,"cancel_fee_pct"?: number,"cancel_free_hours"?: number,"city"?: string | null,"created_at"?: string,"departments"?: (string)[],"display_name"?: string,"experience"?: string,"formats"?: (string)[],"headline"?: string,"hidden_fields"?: (string)[],"id": string,"instagram"?: string | null,"interventions"?: string,"is_demo"?: boolean,"is_published"?: boolean,"languages"?: (string)[],"lat"?: number | null,"levels"?: (string)[],"lng"?: number | null,"min_notice_hours"?: number,"monthly_price_cents"?: number | null,"monthly_sessions"?: number | null,"not_provided"?: (string)[],"notification_prefs"?: NonNullable<Json>,"online"?: boolean,"outdoor"?: boolean,"palmares"?: string,"photo_path"?: string | null,"plan"?: string,"postal_code"?: string | null,"prices_hidden"?: boolean,"review_note"?: string | null,"sap_declared"?: boolean,"service_radius_km"?: number,"slot_step_min"?: number,"slug": string,"socials"?: NonNullable<Json>,"socials_hidden"?: boolean,"specialties"?: (string)[],"submitted_at"?: string | null,"training_school"?: string | null,"travel_modes"?: (string)[],"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"],"verified_at"?: string | null,"verified_by"?: string | null,"website"?: string | null,"years_experience"?: number | null
                   }
                   Update: {
-                    "accepting_bookings"?: boolean,"at_gym"?: boolean,"at_home"?: boolean,"bio"?: string,"city"?: string | null,"created_at"?: string,"display_name"?: string,"experience"?: string,"formats"?: (string)[],"headline"?: string,"id"?: string,"instagram"?: string | null,"is_demo"?: boolean,"is_published"?: boolean,"lat"?: number | null,"levels"?: (string)[],"lng"?: number | null,"min_notice_hours"?: number,"online"?: boolean,"outdoor"?: boolean,"photo_path"?: string | null,"postal_code"?: string | null,"review_note"?: string | null,"service_radius_km"?: number,"slot_step_min"?: number,"slug"?: string,"submitted_at"?: string | null,"training_school"?: string | null,"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"],"verified_at"?: string | null,"verified_by"?: string | null,"website"?: string | null,"years_experience"?: number | null
+                    "accepting_bookings"?: boolean,"at_company"?: boolean,"at_gym"?: boolean,"at_home"?: boolean,"bio"?: string,"birth_date"?: string | null,"cancel_fee_pct"?: number,"cancel_free_hours"?: number,"city"?: string | null,"created_at"?: string,"departments"?: (string)[],"display_name"?: string,"experience"?: string,"formats"?: (string)[],"headline"?: string,"hidden_fields"?: (string)[],"id"?: string,"instagram"?: string | null,"interventions"?: string,"is_demo"?: boolean,"is_published"?: boolean,"languages"?: (string)[],"lat"?: number | null,"levels"?: (string)[],"lng"?: number | null,"min_notice_hours"?: number,"monthly_price_cents"?: number | null,"monthly_sessions"?: number | null,"not_provided"?: (string)[],"notification_prefs"?: NonNullable<Json>,"online"?: boolean,"outdoor"?: boolean,"palmares"?: string,"photo_path"?: string | null,"plan"?: string,"postal_code"?: string | null,"prices_hidden"?: boolean,"review_note"?: string | null,"sap_declared"?: boolean,"service_radius_km"?: number,"slot_step_min"?: number,"slug"?: string,"socials"?: NonNullable<Json>,"socials_hidden"?: boolean,"specialties"?: (string)[],"submitted_at"?: string | null,"training_school"?: string | null,"travel_modes"?: (string)[],"updated_at"?: string,"verification_status"?: Database["public"]['Enums']["verification_status"],"verified_at"?: string | null,"verified_by"?: string | null,"website"?: string | null,"years_experience"?: number | null
                   }
                   Relationships: [
                     {
@@ -253,6 +357,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "coach_profiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_qualifications_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_qualifications_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
     }
                   ]
                 },"coach_services": {
@@ -273,6 +389,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "coach_profiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
     }
                   ]
                 },"coach_sports": {
@@ -292,6 +420,18 @@ isOneToOne: false
       columns: ["coach_id"]
 isOneToOne: false
       referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_sports_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_sports_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "coach_sports_sport_id_fkey"
@@ -318,6 +458,18 @@ isOneToOne: false
       columns: ["coach_id"]
 isOneToOne: false
       referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "conversations_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "conversations_customer_id_fkey"
@@ -378,6 +530,18 @@ isOneToOne: false
       columns: ["coach_id"]
 isOneToOne: false
       referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "favorites_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "favorites_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "favorites_customer_id_fkey"
@@ -481,14 +645,14 @@ isOneToOne: false
                   ]
                 },"sports": {
                   Row: {
-                    "created_at": string,"icon": string,"id": string,"is_active": boolean,"name_en": string,"name_fr": string,"slug": string,"sort_order": number
+                    "created_at": string,"group_key": string | null,"icon": string,"id": string,"is_active": boolean,"name_en": string,"name_fr": string,"slug": string,"sort_order": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"icon"?: string,"id"?: string,"is_active"?: boolean,"name_en": string,"name_fr": string,"slug": string,"sort_order"?: number
+                    "created_at"?: string,"group_key"?: string | null,"icon"?: string,"id"?: string,"is_active"?: boolean,"name_en": string,"name_fr": string,"slug": string,"sort_order"?: number
                   }
                   Update: {
-                    "created_at"?: string,"icon"?: string,"id"?: string,"is_active"?: boolean,"name_en"?: string,"name_fr"?: string,"slug"?: string,"sort_order"?: number
+                    "created_at"?: string,"group_key"?: string | null,"icon"?: string,"id"?: string,"is_active"?: boolean,"name_en"?: string,"name_fr"?: string,"slug"?: string,"sort_order"?: number
                   }
                   Relationships: [
                     
@@ -515,14 +679,14 @@ isOneToOne: false
                   ]
                 },"venues": {
                   Row: {
-                    "address": string | null,"always_open": boolean,"category": Database["public"]['Enums']["venue_category"],"city": string | null,"claim_status": Database["public"]['Enums']["claim_status"],"created_at": string,"description": string,"facilities": (string)[],"id": string,"is_demo": boolean,"is_free": boolean,"is_published": boolean,"lat": number,"lng": number,"name": string,"partner_status": Database["public"]['Enums']["partner_status"],"phone": string | null,"photo_path": string | null,"postal_code": string | null,"slug": string,"source": string,"source_ref": string | null,"sports": (string)[],"updated_at": string,"website": string | null
+                    "address": string | null,"always_open": boolean,"brand_initials": string | null,"category": Database["public"]['Enums']["venue_category"],"city": string | null,"claim_status": Database["public"]['Enums']["claim_status"],"created_at": string,"description": string,"facilities": (string)[],"id": string,"is_demo": boolean,"is_free": boolean,"is_published": boolean,"lat": number,"lng": number,"name": string,"opening_hours": string | null,"partner_offer": string | null,"partner_status": Database["public"]['Enums']["partner_status"],"phone": string | null,"photo_path": string | null,"postal_code": string | null,"slug": string,"source": string,"source_ref": string | null,"sports": (string)[],"updated_at": string,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "address"?: string | null,"always_open"?: boolean,"category"?: Database["public"]['Enums']["venue_category"],"city"?: string | null,"claim_status"?: Database["public"]['Enums']["claim_status"],"created_at"?: string,"description"?: string,"facilities"?: (string)[],"id"?: string,"is_demo"?: boolean,"is_free"?: boolean,"is_published"?: boolean,"lat": number,"lng": number,"name": string,"partner_status"?: Database["public"]['Enums']["partner_status"],"phone"?: string | null,"photo_path"?: string | null,"postal_code"?: string | null,"slug": string,"source"?: string,"source_ref"?: string | null,"sports"?: (string)[],"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"always_open"?: boolean,"brand_initials"?: string | null,"category"?: Database["public"]['Enums']["venue_category"],"city"?: string | null,"claim_status"?: Database["public"]['Enums']["claim_status"],"created_at"?: string,"description"?: string,"facilities"?: (string)[],"id"?: string,"is_demo"?: boolean,"is_free"?: boolean,"is_published"?: boolean,"lat": number,"lng": number,"name": string,"opening_hours"?: string | null,"partner_offer"?: string | null,"partner_status"?: Database["public"]['Enums']["partner_status"],"phone"?: string | null,"photo_path"?: string | null,"postal_code"?: string | null,"slug": string,"source"?: string,"source_ref"?: string | null,"sports"?: (string)[],"updated_at"?: string,"website"?: string | null
                   }
                   Update: {
-                    "address"?: string | null,"always_open"?: boolean,"category"?: Database["public"]['Enums']["venue_category"],"city"?: string | null,"claim_status"?: Database["public"]['Enums']["claim_status"],"created_at"?: string,"description"?: string,"facilities"?: (string)[],"id"?: string,"is_demo"?: boolean,"is_free"?: boolean,"is_published"?: boolean,"lat"?: number,"lng"?: number,"name"?: string,"partner_status"?: Database["public"]['Enums']["partner_status"],"phone"?: string | null,"photo_path"?: string | null,"postal_code"?: string | null,"slug"?: string,"source"?: string,"source_ref"?: string | null,"sports"?: (string)[],"updated_at"?: string,"website"?: string | null
+                    "address"?: string | null,"always_open"?: boolean,"brand_initials"?: string | null,"category"?: Database["public"]['Enums']["venue_category"],"city"?: string | null,"claim_status"?: Database["public"]['Enums']["claim_status"],"created_at"?: string,"description"?: string,"facilities"?: (string)[],"id"?: string,"is_demo"?: boolean,"is_free"?: boolean,"is_published"?: boolean,"lat"?: number,"lng"?: number,"name"?: string,"opening_hours"?: string | null,"partner_offer"?: string | null,"partner_status"?: Database["public"]['Enums']["partner_status"],"phone"?: string | null,"photo_path"?: string | null,"postal_code"?: string | null,"slug"?: string,"source"?: string,"source_ref"?: string | null,"sports"?: (string)[],"updated_at"?: string,"website"?: string | null
                   }
                   Relationships: [
                     
@@ -558,6 +722,18 @@ isOneToOne: false
       referencedRelation: "coach_profiles"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "verification_events_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "verification_events_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "verification_events_document_id_fkey"
       columns: ["document_id"]
 isOneToOne: false
@@ -568,7 +744,123 @@ isOneToOne: false
                 }
           }
           Views: {
-            "profile_cards": {
+            "coach_profiles_private": {
+                  Row: {
+                    "accepting_bookings": boolean,"at_company": boolean,"at_gym": boolean,"at_home": boolean,"bio": string,"birth_date": string | null,"cancel_fee_pct": number,"cancel_free_hours": number,"city": string | null,"created_at": string,"departments": (string)[],"display_name": string,"experience": string,"formats": (string)[],"headline": string,"hidden_fields": (string)[],"id": string,"instagram": string | null,"interventions": string,"is_demo": boolean,"is_published": boolean,"languages": (string)[],"lat": number | null,"levels": (string)[],"lng": number | null,"min_notice_hours": number,"monthly_price_cents": number | null,"monthly_sessions": number | null,"not_provided": (string)[],"notification_prefs": NonNullable<Json>,"online": boolean,"outdoor": boolean,"palmares": string,"photo_path": string | null,"plan": string,"postal_code": string | null,"prices_hidden": boolean,"review_note": string | null,"sap_declared": boolean,"service_radius_km": number,"slot_step_min": number,"slug": string,"socials": NonNullable<Json>,"socials_hidden": boolean,"specialties": (string)[],"submitted_at": string | null,"training_school": string | null,"travel_modes": (string)[],"updated_at": string,"verification_status": Database["public"]['Enums']["verification_status"],"verified_at": string | null,"verified_by": string | null,"website": string | null,"years_experience": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "accepting_bookings"?: boolean | null,"at_company"?: boolean | null,"at_gym"?: boolean | null,"at_home"?: boolean | null,"bio"?: string | null,"birth_date"?: string | null,"cancel_fee_pct"?: number | null,"cancel_free_hours"?: number | null,"city"?: string | null,"created_at"?: string | null,"departments"?: (string)[] | null,"display_name"?: string | null,"experience"?: string | null,"formats"?: (string)[] | null,"headline"?: string | null,"hidden_fields"?: (string)[] | null,"id"?: string | null,"instagram"?: string | null,"interventions"?: string | null,"is_demo"?: boolean | null,"is_published"?: boolean | null,"languages"?: (string)[] | null,"lat"?: number | null,"levels"?: (string)[] | null,"lng"?: number | null,"min_notice_hours"?: number | null,"monthly_price_cents"?: number | null,"monthly_sessions"?: number | null,"not_provided"?: (string)[] | null,"notification_prefs"?: Json | null,"online"?: boolean | null,"outdoor"?: boolean | null,"palmares"?: string | null,"photo_path"?: string | null,"plan"?: string | null,"postal_code"?: string | null,"prices_hidden"?: boolean | null,"review_note"?: string | null,"sap_declared"?: boolean | null,"service_radius_km"?: number | null,"slot_step_min"?: number | null,"slug"?: string | null,"socials"?: Json | null,"socials_hidden"?: boolean | null,"specialties"?: (string)[] | null,"submitted_at"?: string | null,"training_school"?: string | null,"travel_modes"?: (string)[] | null,"updated_at"?: string | null,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"verified_at"?: string | null,"verified_by"?: string | null,"website"?: string | null,"years_experience"?: number | null
+                         }
+                        Update: {
+                           "accepting_bookings"?: boolean | null,"at_company"?: boolean | null,"at_gym"?: boolean | null,"at_home"?: boolean | null,"bio"?: string | null,"birth_date"?: string | null,"cancel_fee_pct"?: number | null,"cancel_free_hours"?: number | null,"city"?: string | null,"created_at"?: string | null,"departments"?: (string)[] | null,"display_name"?: string | null,"experience"?: string | null,"formats"?: (string)[] | null,"headline"?: string | null,"hidden_fields"?: (string)[] | null,"id"?: string | null,"instagram"?: string | null,"interventions"?: string | null,"is_demo"?: boolean | null,"is_published"?: boolean | null,"languages"?: (string)[] | null,"lat"?: number | null,"levels"?: (string)[] | null,"lng"?: number | null,"min_notice_hours"?: number | null,"monthly_price_cents"?: number | null,"monthly_sessions"?: number | null,"not_provided"?: (string)[] | null,"notification_prefs"?: Json | null,"online"?: boolean | null,"outdoor"?: boolean | null,"palmares"?: string | null,"photo_path"?: string | null,"plan"?: string | null,"postal_code"?: string | null,"prices_hidden"?: boolean | null,"review_note"?: string | null,"sap_declared"?: boolean | null,"service_radius_km"?: number | null,"slot_step_min"?: number | null,"slug"?: string | null,"socials"?: Json | null,"socials_hidden"?: boolean | null,"specialties"?: (string)[] | null,"submitted_at"?: string | null,"training_school"?: string | null,"travel_modes"?: (string)[] | null,"updated_at"?: string | null,"verification_status"?: Database["public"]['Enums']["verification_status"] | null,"verified_at"?: string | null,"verified_by"?: string | null,"website"?: string | null,"years_experience"?: number | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "coach_profiles_id_fkey"
+      columns: ["id"]
+isOneToOne: true
+      referencedRelation: "profile_cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_profiles_id_fkey"
+      columns: ["id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_profiles_verified_by_fkey"
+      columns: ["verified_by"]
+isOneToOne: false
+      referencedRelation: "profile_cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_profiles_verified_by_fkey"
+      columns: ["verified_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"coach_profiles_public": {
+                  Row: {
+                    "accepting_bookings": boolean,"age": number | null,"at_company": boolean | null,"at_gym": boolean | null,"at_home": boolean | null,"bio": string | null,"cancel_fee_pct": number,"cancel_free_hours": number,"city": string | null,"departments": (string)[] | null,"display_name": string,"experience": string,"formats": (string)[],"headline": string,"id": string,"instagram": string | null,"interventions": string | null,"is_demo": boolean,"is_published": boolean,"languages": (string)[] | null,"lat": number | null,"levels": (string)[],"lng": number | null,"min_notice_hours": number,"min_price_cents": number | null,"monthly_price_cents": number | null,"monthly_sessions": number | null,"online": boolean | null,"outdoor": boolean | null,"palmares": string | null,"photo_path": string | null,"postal_code": string | null,"prices_hidden": boolean | null,"service_radius_km": number | null,"slot_step_min": number,"slug": string,"socials": Json | null,"specialties": (string)[] | null,"training_school": string | null,"travel_modes": (string)[] | null,"verification_status": Database["public"]['Enums']["verification_status"],"verified_at": string | null,"website": string | null,"years_experience": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "coach_profiles_id_fkey"
+      columns: ["id"]
+isOneToOne: true
+      referencedRelation: "profile_cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_profiles_id_fkey"
+      columns: ["id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"coach_services_private": {
+                  Row: {
+                    "coach_id": string,"created_at": string,"description": string,"duration_min": number,"format": string,"id": string,"is_active": boolean,"name": string,"price_cents": number,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "coach_id"?: string | null,"created_at"?: string | null,"description"?: string | null,"duration_min"?: number | null,"format"?: string | null,"id"?: string | null,"is_active"?: boolean | null,"name"?: string | null,"price_cents"?: number | null,"sort_order"?: number | null
+                         }
+                        Update: {
+                           "coach_id"?: string | null,"created_at"?: string | null,"description"?: string | null,"duration_min"?: number | null,"format"?: string | null,"id"?: string | null,"is_active"?: boolean | null,"name"?: string | null,"price_cents"?: number | null,"sort_order"?: number | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"coach_services_public": {
+                  Row: {
+                    "coach_id": string,"created_at": string,"description": string,"duration_min": number,"format": string,"id": string,"is_active": boolean,"name": string,"price_cents": number | null,"sort_order": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_services_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"profile_cards": {
                   Row: {
                     "city": string | null,"full_name": string,"id": string
                   }
@@ -673,6 +965,9 @@ isOneToOne: false
                            },
 "respond_booking":
 { Args: { "p_action": string,"p_booking_id": string }; Returns: Database["public"]['Enums']["booking_status"]
+                           },
+"sap_approved_coach_ids":
+{ Args: Record<PropertyKey, never>; Returns: string[]
                            },
 "slugify":
 { Args: { "p_text": string }; Returns: string

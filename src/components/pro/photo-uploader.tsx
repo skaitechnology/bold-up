@@ -2,7 +2,7 @@
 
 import { Camera, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { CoachPortrait } from "@/components/coach/coach-portrait";
 import { toast } from "@/components/ui/toast";
 import { savePhotoAction } from "@/lib/actions/pro";
@@ -25,7 +25,7 @@ async function toJpeg(file: File, maxSide = 1600): Promise<Blob> {
 }
 
 /** Profile photo: straight from the browser to the coach's own folder, then saved on the profile. */
-export function PhotoUploader({ userId, photoPath, name }: { userId: string; photoPath: string | null; name: string }) {
+export function PhotoUploader({ userId, photoPath, name, mark }: { userId: string; photoPath: string | null; name: string; /** Shown after the label (the « à remplir » mark of the onboarding). */ mark?: ReactNode }) {
   const { t } = useI18n();
   const p = t.pro.profile;
   const router = useRouter();
@@ -58,17 +58,24 @@ export function PhotoUploader({ userId, photoPath, name }: { userId: string; pho
   };
 
   return (
-    <div className="flex items-center gap-5">
-      <div className="relative h-[132px] w-[106px] shrink-0 overflow-hidden rounded-[22px] bg-sand2" data-testid="photo-preview" data-has-photo={photoPath ? "true" : "false"}>
-        <CoachPortrait photoPath={photoPath} name={name || "·"} eager />
+    <div className="flex items-center gap-4">
+      <div
+        className={photoPath ? "relative h-[104px] w-[84px] shrink-0 overflow-hidden rounded-[22px] bg-sand2" : "relative flex h-[104px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-[22px] border border-dashed border-line2 text-muted"}
+        data-testid="photo-preview"
+        data-has-photo={photoPath ? "true" : "false"}
+      >
+        {photoPath ? <CoachPortrait photoPath={photoPath} name={name || "·"} eager className="grayscale" /> : <Camera size={24} aria-hidden />}
         {busy ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-ink/55 text-paper">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white">
             <LoaderCircle size={22} className="animate-spin" aria-hidden />
           </div>
         ) : null}
       </div>
       <div className="min-w-0">
-        <p className="text-[13px] font-semibold text-ink">{p.photo}</p>
+        <p className="text-[15px] font-semibold text-ink">
+          {p.photo}
+          {mark}
+        </p>
         <p className="mt-1 max-w-xs text-[13px] leading-snug text-muted">{p.photoHint}</p>
         <input
           ref={inputRef}
@@ -81,7 +88,7 @@ export function PhotoUploader({ userId, photoPath, name }: { userId: string; pho
         />
         <label
           htmlFor="photo-input"
-          className="press mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line2 bg-paper px-4 text-[13.5px] font-semibold text-ink hover:border-ink"
+          className="press mt-3 inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-line2 px-4 text-[13.5px] font-semibold text-ink hover:border-ink has-[:focus-visible]:border-ink"
         >
           <Camera size={16} aria-hidden />
           {photoPath ? p.photoChange : p.photoAdd}

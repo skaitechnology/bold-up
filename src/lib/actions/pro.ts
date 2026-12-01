@@ -2,10 +2,30 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { FORMATS, LEVELS, QUALIFICATION_KINDS } from "@/lib/domain";
+import { HOUR_PRESET_KEYS, formatColumns, mergeOwnedKeys, presetRules } from "@/components/pro/profile-draft";
+import { NOTIFICATION_PREF_KEYS } from "@/components/pro/settings";
+import {
+  COACH_FIELD_KEYS,
+  COACH_PLACE_FORMATS,
+  COACH_PLANS,
+  FORMATS,
+  IDF_DEPARTMENTS,
+  LEVELS,
+  QUALIFICATION_KINDS,
+  TRAVEL_MODES,
+  cleanFieldKeys,
+  isCancelFeePct,
+  isCancelFreeHours,
+  withFieldKey,
+  type CoachFieldKey,
+} from "@/lib/domain";
+import type { Database } from "@/lib/database.types";
 import { fail, ok, toErrorCode, type ActionResult, type ErrorCode } from "@/lib/errors";
 import { jitter } from "@/lib/geo";
+import { getI18n } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
+
+type CoachUpdate = Database["public"]["Tables"]["coach_profiles"]["Update"];
 
 /** Result of a form submitted with useActionState. */
 export type FormState = { ok?: boolean; error?: ErrorCode };
@@ -16,8 +36,13 @@ async function coachContext() {
   return { supabase, userId: data?.claims?.sub ?? null };
 }
 
+// Reading back the coach's own personal columns (`hidden_fields`, `not_provided`,
+// `photo_path`…) goes through `coach_profiles_private`: the table no longer gives them to
+// the API roles (20261130100300_noir_volt_privacy.sql). Writes, and `.select("slug")` after
+// a write, stay on `coach_profiles`.
+
 function refresh(slug?: string | null) {
-  for (const path of ["/pro", "/pro/profil", "/pro/documents", "/pro/agenda"]) revalidatePath(path);
+  for (const path of ["/pro", "/pro/profil", "/pro/documents", "/pro/agenda", "/pro/bienvenue", "/pro/abonnement"]) revalidatePath(path);
   if (slug) revalidatePath(`/coach/${slug}`);
   revalidatePath("/coachs");
 }
@@ -32,20 +57,48 @@ const optionalText = (max: number) =>
 
 // ---------------------------------------------------------------- identity
 
+const birthDate = z
+  .union([z.literal(""), z.iso.date()])
+  .refine((value) => value === "" || (value >= "1920-01-01" && value <= new Date().toISOString().slice(0, 10)))
+  .transform((value) => value || null);
+
+const IDENTITY_KEYS = ["photo", "birth_date", "bio"] as const satisfies readonly CoachFieldKey[];
+
 const identitySchema = z.object({
   display_name: z.string().trim().min(2).max(80),
   headline: text(120),
   bio: text(1200),
+  birth_date: birthDate.optional(),
+  hidden: z.array(z.enum(IDENTITY_KEYS)).optional(),
+  skipped: z.array(z.enum(IDENTITY_KEYS)).optional(),
 });
 
 export async function saveIdentityAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = identitySchema.safeParse(Object.fromEntries(formData));
+  // `flags` is sent by the settings form (eye and × controls); older callers do not send it.
+  const withFlags = formData.get("flags") === "1";
+  const parsed = identitySchema.safeParse({
+    display_name: formData.get("display_name"),
+    headline: formData.get("headline") ?? "",
+    bio: formData.get("bio") ?? "",
+    birth_date: formData.has("birth_date") ? String(formData.get("birth_date") ?? "") : undefined,
+    hidden: withFlags ? formData.getAll("hidden") : undefined,
+    skipped: withFlags ? formData.getAll("skipped") : undefined,
+  });
   if (!parsed.success) return { error: "invalid_input" };
   const { supabase, userId } = await coachContext();
   if (!userId) return { error: "not_authenticated" };
+  const { hidden, skipped, birth_date, ...profile } = parsed.data;
+  const update: CoachUpdate = { ...profile };
+  if (birth_date !== undefined) update.birth_date = birth_date;
+  if (hidden && skipped) {
+    const { data: current } = await supabase.from("coach_profiles_private").select("hidden_fields, not_provided").eq("id", userId).maybeSingle();
+    if (!current) return { error: "not_a_coach" };
+    update.hidden_fields = mergeOwnedKeys(current.hidden_fields, IDENTITY_KEYS, hidden);
+    update.not_provided = mergeOwnedKeys(current.not_provided, IDENTITY_KEYS, skipped);
+  }
   // Row level security limits the update to the coach's own row; the guard trigger
   // protects the verification columns whatever is sent here.
-  const { data, error } = await supabase.from("coach_profiles").update(parsed.data).eq("id", userId).select("slug").maybeSingle();
+  const { data, error } = await supabase.from("coach_profiles").update(update).eq("id", userId).select("slug").maybeSingle();
   if (error) return { error: toErrorCode(error) };
   if (!data) return { error: "not_a_coach" };
   refresh(data.slug);
@@ -57,7 +110,7 @@ export async function savePhotoAction(path: string): Promise<ActionResult> {
   const { supabase, userId } = await coachContext();
   if (!userId) return fail("not_authenticated");
   if (!new RegExp(`^${userId}/[a-z0-9-]+\\.(jpg|jpeg|png|webp)$`).test(path)) return fail("invalid_input");
-  const { data: current } = await supabase.from("coach_profiles").select("photo_path, slug").eq("id", userId).maybeSingle();
+  const { data: current } = await supabase.from("coach_profiles_private").select("photo_path, slug").eq("id", userId).maybeSingle();
   if (!current) return fail("not_a_coach");
   const { error } = await supabase.from("coach_profiles").update({ photo_path: path }).eq("id", userId);
   if (error) return fail(toErrorCode(error));
@@ -157,49 +210,241 @@ export async function deleteServiceAction(serviceId: string): Promise<ActionResu
   return ok();
 }
 
-// ---------------------------------------------------------------- location
+// ---------------------------------------------------------------- « Où coachez-vous ? »
 
-const locationSchema = z.object({
-  city: z.string().trim().min(1).max(80),
-  postal_code: optionalText(10),
-  lat: z.coerce.number().min(41).max(51.5),
-  lng: z.coerce.number().min(-5.5).max(10),
-  service_radius_km: z.coerce.number().int().min(1).max(50),
-  at_gym: z.boolean(),
-  at_home: z.boolean(),
-  outdoor: z.boolean(),
-  online: z.boolean(),
+const placeSchema = z.object({
+  name: z.string().trim().min(1).max(80),
+  postcode: z.string().trim().max(10).optional(),
+  lat: z.number().min(41).max(51.5),
+  lng: z.number().min(-5.5).max(10),
 });
+const fieldKeys = z.array(z.enum(COACH_FIELD_KEYS)).max(COACH_FIELD_KEYS.length);
+const formatKeys = z.array(z.enum(COACH_PLACE_FORMATS.map((format) => format.key) as [string, ...string[]])).max(COACH_PLACE_FORMATS.length);
+const travelKeys = z.array(z.enum(TRAVEL_MODES.map((mode) => mode.key) as [string, ...string[]])).max(TRAVEL_MODES.length);
+const departmentCodes = z.array(z.enum(IDF_DEPARTMENTS.map((department) => department.code) as [string, ...string[]])).max(IDF_DEPARTMENTS.length);
+const tags = z.array(z.string().trim().min(1).max(40)).max(40);
 
-export async function saveLocationAction(_prev: FormState, formData: FormData): Promise<FormState> {
-  const parsed = locationSchema.safeParse({
-    city: formData.get("city"),
-    postal_code: formData.get("postal_code") ?? "",
-    lat: formData.get("lat"),
-    lng: formData.get("lng"),
-    service_radius_km: formData.get("service_radius_km"),
-    at_gym: formData.get("at_gym") === "on",
-    at_home: formData.get("at_home") === "on",
-    outdoor: formData.get("outdoor") === "on",
-    online: formData.get("online") === "on",
-  });
-  if (!parsed.success) return { error: "invalid_input" };
+const WHERE_FIELD_KEYS = ["formats", "travel_modes", "departments", "radius", "school"] as const satisfies readonly CoachFieldKey[];
+const PARCOURS_FIELD_KEYS = ["palmares", "interventions", "specialties", "languages"] as const satisfies readonly CoachFieldKey[];
+
+const whereSchema = z.object({
+  /** Sent only when the coach picked another town. */
+  place: placeSchema.nullable(),
+  formats: formatKeys,
+  travelModes: travelKeys,
+  departments: departmentCodes,
+  radius: z.number().int().min(1).max(50),
+  school: text(120),
+  hidden: fieldKeys,
+  skipped: fieldKeys,
+});
+export type WhereInput = z.input<typeof whereSchema>;
+
+/**
+ * Privacy: we store a point near the town centre, moved by a fixed offset per coach.
+ * Never a street address, never the browser's position.
+ */
+function approximatePoint(place: z.output<typeof placeSchema>, userId: string) {
+  const point = jitter({ lat: place.lat, lng: place.lng }, userId);
+  return { city: place.name, postal_code: place.postcode || null, lat: point.lat, lng: point.lng };
+}
+
+export async function saveWhereAction(input: WhereInput): Promise<ActionResult> {
+  const parsed = whereSchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
   const { supabase, userId } = await coachContext();
-  if (!userId) return { error: "not_authenticated" };
-
-  // Privacy: we store a point near the town centre, moved by a fixed offset per coach.
-  // Never a street address, never the browser's position.
-  const point = jitter({ lat: parsed.data.lat, lng: parsed.data.lng }, userId);
+  if (!userId) return fail("not_authenticated");
+  const { data: current } = await supabase.from("coach_profiles_private").select("hidden_fields, not_provided").eq("id", userId).maybeSingle();
+  if (!current) return fail("not_a_coach");
+  const value = parsed.data;
   const { data, error } = await supabase
     .from("coach_profiles")
-    .update({ ...parsed.data, lat: point.lat, lng: point.lng })
+    .update({
+      ...(value.place ? approximatePoint(value.place, userId) : {}),
+      ...formatColumns(value.formats),
+      travel_modes: value.travelModes,
+      departments: value.departments,
+      service_radius_km: value.radius,
+      training_school: value.school || null,
+      hidden_fields: mergeOwnedKeys(current.hidden_fields, WHERE_FIELD_KEYS, value.hidden),
+      not_provided: mergeOwnedKeys(current.not_provided, WHERE_FIELD_KEYS, value.skipped),
+    })
     .eq("id", userId)
     .select("slug")
     .maybeSingle();
-  if (error) return { error: toErrorCode(error) };
-  if (!data) return { error: "not_a_coach" };
-  refresh(data.slug);
-  return { ok: true };
+  if (error) return fail(toErrorCode(error));
+  refresh(data?.slug);
+  return ok();
+}
+
+// ---------------------------------------------------------------- parcours
+
+const parcoursSchema = z.object({
+  palmares: text(1200),
+  interventions: text(1200),
+  specialties: tags,
+  languages: tags,
+  hidden: fieldKeys,
+  skipped: fieldKeys,
+});
+export type ParcoursInput = z.input<typeof parcoursSchema>;
+
+export async function saveParcoursAction(input: ParcoursInput): Promise<ActionResult> {
+  const parsed = parcoursSchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
+  const { supabase, userId } = await coachContext();
+  if (!userId) return fail("not_authenticated");
+  const { data: current } = await supabase.from("coach_profiles_private").select("hidden_fields, not_provided").eq("id", userId).maybeSingle();
+  if (!current) return fail("not_a_coach");
+  const value = parsed.data;
+  const { data, error } = await supabase
+    .from("coach_profiles")
+    .update({
+      palmares: value.palmares,
+      interventions: value.interventions,
+      specialties: [...new Set(value.specialties)],
+      languages: [...new Set(value.languages)],
+      hidden_fields: mergeOwnedKeys(current.hidden_fields, PARCOURS_FIELD_KEYS, value.hidden),
+      not_provided: mergeOwnedKeys(current.not_provided, PARCOURS_FIELD_KEYS, value.skipped),
+    })
+    .eq("id", userId)
+    .select("slug")
+    .maybeSingle();
+  if (error) return fail(toErrorCode(error));
+  refresh(data?.slug);
+  return ok();
+}
+
+// ---------------------------------------------------------------- onboarding, step 1
+
+const onboardingSchema = z.object({
+  firstName: text(40),
+  lastName: text(40),
+  birthDate,
+  headline: text(120),
+  bio: text(1200),
+  sports: z.array(z.uuid()).max(10),
+  palmares: text(1200),
+  interventions: text(1200),
+  specialties: tags,
+  languages: tags,
+  /** Declared when the coach has no qualification yet. */
+  diploma: z.object({ kind: z.enum(QUALIFICATION_KINDS), title: text(160) }).nullable(),
+  place: placeSchema.nullable(),
+  formats: formatKeys,
+  travelModes: travelKeys,
+  departments: departmentCodes,
+  radius: z.number().int().min(1).max(50),
+  school: text(120),
+  /** Used when the coach has no weekly hours yet. */
+  hourPresets: z.array(z.enum(HOUR_PRESET_KEYS as [string, ...string[]])).max(HOUR_PRESET_KEYS.length),
+  sessionPrice: z.number().min(0).max(1000).nullable(),
+  monthlyPrice: z.number().min(0).max(10000).nullable(),
+  hidden: fieldKeys,
+  skipped: fieldKeys,
+});
+export type OnboardingInput = z.input<typeof onboardingSchema>;
+
+/**
+ * Saves everything the first onboarding step holds, complete or not: a coach can stop
+ * half-way and find it all again. What "complete" means is decided elsewhere (the screen
+ * shows the gaps, the database decides whether the profile can be submitted).
+ */
+export async function saveOnboardingAction(input: OnboardingInput): Promise<ActionResult> {
+  const parsed = onboardingSchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
+  const value = parsed.data;
+  const { supabase, userId } = await coachContext();
+  if (!userId) return fail("not_authenticated");
+
+  const [{ data: current }, { data: services }, { count: qualificationCount }, { count: ruleCount }, { data: existingSports }] = await Promise.all([
+    supabase.from("coach_profiles").select("display_name, headline, city, slug").eq("id", userId).maybeSingle(),
+    supabase.from("coach_services").select("id").eq("coach_id", userId).order("sort_order").order("created_at"),
+    supabase.from("coach_qualifications").select("id", { count: "exact", head: true }).eq("coach_id", userId),
+    supabase.from("availability_rules").select("id", { count: "exact", head: true }).eq("coach_id", userId),
+    supabase.from("coach_sports").select("sport_id").eq("coach_id", userId),
+  ]);
+  if (!current) return fail("not_a_coach");
+
+  const displayName = `${value.firstName} ${value.lastName}`.trim();
+  const city = value.place?.name ?? current.city;
+  let headline = value.headline || current.headline;
+  if (!headline && value.sports.length && city) {
+    // A plain, factual line built from the coach's own answers; they can rewrite it at any time.
+    const [{ data: sport }, { locale }] = await Promise.all([supabase.from("sports").select("name_fr, name_en").eq("id", value.sports[0]!).maybeSingle(), getI18n()]);
+    if (sport) headline = `Coach ${(locale === "fr" ? sport.name_fr : sport.name_en).toLowerCase()} · ${city}`.slice(0, 120);
+  }
+
+  const hidden = cleanFieldKeys(value.hidden);
+  const { data, error } = await supabase
+    .from("coach_profiles")
+    .update({
+      ...(displayName.length >= 2 ? { display_name: displayName.slice(0, 80) } : {}),
+      headline,
+      bio: value.bio,
+      birth_date: value.birthDate,
+      palmares: value.palmares,
+      interventions: value.interventions,
+      specialties: [...new Set(value.specialties)],
+      languages: [...new Set(value.languages)],
+      ...(value.place ? approximatePoint(value.place, userId) : {}),
+      ...formatColumns(value.formats),
+      travel_modes: value.travelModes,
+      departments: value.departments,
+      service_radius_km: value.radius,
+      training_school: value.school || null,
+      monthly_price_cents: value.monthlyPrice == null ? null : Math.round(value.monthlyPrice * 100),
+      hidden_fields: hidden,
+      not_provided: cleanFieldKeys(value.skipped),
+      prices_hidden: hidden.includes("prices"),
+    })
+    .eq("id", userId)
+    .select("slug")
+    .maybeSingle();
+  if (error) return fail(toErrorCode(error));
+
+  // The account carries the same name (it signs messages and bookings).
+  if (displayName.length >= 2) await supabase.from("profiles").update({ full_name: displayName.slice(0, 80) }).eq("id", userId);
+
+  // disciplines
+  const had = new Set((existingSports ?? []).map((row) => row.sport_id));
+  const wanted = new Set(value.sports);
+  const toRemove = [...had].filter((id) => !wanted.has(id));
+  const toAdd = [...wanted].filter((id) => !had.has(id));
+  if (toRemove.length) await supabase.from("coach_sports").delete().eq("coach_id", userId).in("sport_id", toRemove);
+  if (toAdd.length) {
+    const { error: sportsError } = await supabase.from("coach_sports").insert(toAdd.map((sport_id) => ({ coach_id: userId, sport_id })));
+    if (sportsError) return fail(toErrorCode(sportsError));
+  }
+
+  // the per-session price is the coach's first service
+  if (value.sessionPrice != null && value.sessionPrice > 0) {
+    const price_cents = Math.round(value.sessionPrice * 100);
+    const first = services?.[0];
+    if (first) {
+      await supabase.from("coach_services").update({ price_cents }).eq("id", first.id).eq("coach_id", userId);
+    } else {
+      const { t } = await getI18n();
+      const { error: serviceError } = await supabase
+        .from("coach_services")
+        .insert({ coach_id: userId, name: t.pro.onboarding.profile.defaultServiceName, duration_min: 60, price_cents, format: "private" });
+      if (serviceError) return fail(toErrorCode(serviceError));
+    }
+  }
+
+  // The database forces status = 'declared': only an administrator verifies a qualification.
+  if (value.diploma && value.diploma.title.length >= 2 && (qualificationCount ?? 0) === 0) {
+    const { error: qualificationError } = await supabase.from("coach_qualifications").insert({ coach_id: userId, kind: value.diploma.kind, title: value.diploma.title });
+    if (qualificationError) return fail(toErrorCode(qualificationError));
+  }
+
+  if ((ruleCount ?? 0) === 0 && value.hourPresets.length) {
+    const { error: rulesError } = await supabase.from("availability_rules").insert(presetRules(value.hourPresets).map((rule) => ({ ...rule, coach_id: userId })));
+    if (rulesError) return fail(toErrorCode(rulesError));
+  }
+
+  refresh(data?.slug);
+  return ok();
 }
 
 // ---------------------------------------------------------------- qualifications & links
@@ -379,4 +624,195 @@ export async function submitProfileAction(): Promise<ActionResult> {
   refresh();
   revalidatePath("/admin");
   return ok();
+}
+
+// ---------------------------------------------------------------- one-tap settings
+
+async function patchOwnProfile(patch: CoachUpdate): Promise<ActionResult> {
+  const { supabase, userId } = await coachContext();
+  if (!userId) return fail("not_authenticated");
+  const { data, error } = await supabase.from("coach_profiles").update(patch).eq("id", userId).select("slug").maybeSingle();
+  if (error) return fail(toErrorCode(error));
+  if (!data) return fail("not_a_coach");
+  refresh(data.slug);
+  return ok();
+}
+
+/** « Disponible pour de nouvelles demandes »: pauses new requests without hiding the profile. */
+export async function setAcceptingAction(accepting: boolean): Promise<ActionResult> {
+  if (typeof accepting !== "boolean") return fail("invalid_input");
+  return patchOwnProfile({ accepting_bookings: accepting });
+}
+
+/** Shows or hides one field of the public profile (the eye). `prices` also drives « Prix sur demande ». */
+export async function setFieldHiddenAction(key: string, hidden: boolean): Promise<ActionResult> {
+  const parsed = z.object({ key: z.enum(COACH_FIELD_KEYS), hidden: z.boolean() }).safeParse({ key, hidden });
+  if (!parsed.success) return fail("invalid_input");
+  const { supabase, userId } = await coachContext();
+  if (!userId) return fail("not_authenticated");
+  const { data: current } = await supabase.from("coach_profiles_private").select("hidden_fields").eq("id", userId).maybeSingle();
+  if (!current) return fail("not_a_coach");
+  return patchOwnProfile({
+    hidden_fields: withFieldKey(current.hidden_fields, parsed.data.key, parsed.data.hidden),
+    ...(parsed.data.key === "prices" ? { prices_hidden: parsed.data.hidden } : {}),
+  });
+}
+
+/** « Afficher mes prix »: off, athletes see « Prix sur demande » (both flags are kept in step). */
+export async function setPricesShownAction(shown: boolean): Promise<ActionResult> {
+  if (typeof shown !== "boolean") return fail("invalid_input");
+  return setFieldHiddenAction("prices", !shown);
+}
+
+const packageSchema = z.object({
+  monthlyPrice: z.number().min(0).max(10000).nullable(),
+  monthlySessions: z.number().int().min(1).max(60).nullable(),
+});
+
+/** The optional monthly package shown next to the per-session services. */
+export async function savePackageAction(input: z.input<typeof packageSchema>): Promise<ActionResult> {
+  const parsed = packageSchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
+  const { monthlyPrice, monthlySessions } = parsed.data;
+  return patchOwnProfile({
+    monthly_price_cents: monthlyPrice == null ? null : Math.round(monthlyPrice * 100),
+    monthly_sessions: monthlyPrice == null ? null : monthlySessions,
+  });
+}
+
+const policySchema = z.object({ freeHours: z.number().refine(isCancelFreeHours), feePct: z.number().refine(isCancelFeePct) });
+
+/** The coach's own cancellation and no-show policy. */
+export async function savePolicyAction(input: { freeHours: number; feePct: number }): Promise<ActionResult> {
+  const parsed = policySchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
+  return patchOwnProfile({ cancel_free_hours: parsed.data.freeHours, cancel_fee_pct: parsed.data.feePct });
+}
+
+/**
+ * What the coach declares about the « Services à la Personne » approval. A declaration
+ * never produces the public badge: that needs a `sap` document approved by an administrator.
+ */
+export async function setSapDeclaredAction(declared: boolean): Promise<ActionResult> {
+  if (typeof declared !== "boolean") return fail("invalid_input");
+  return patchOwnProfile({ sap_declared: declared });
+}
+
+const handle = z
+  .string()
+  .trim()
+  .max(60)
+  .regex(/^@?[A-Za-z0-9._-]*$/)
+  .transform((value) => value.replace(/^@/, ""));
+const socialsSchema = z.object({
+  instagram: handle,
+  tiktok: handle,
+  /** A channel name, a handle or a link. */
+  youtube: z.string().trim().max(120),
+  website: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((value) => value === "" || /^https?:\/\/[^\s]+\.[^\s]+$/i.test(value)),
+});
+
+export async function saveSocialsAction(input: z.input<typeof socialsSchema>): Promise<ActionResult> {
+  const parsed = socialsSchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
+  const { instagram, tiktok, youtube, website } = parsed.data;
+  const socials = Object.fromEntries(Object.entries({ instagram, tiktok, youtube }).filter(([, value]) => value));
+  // `instagram` and `website` also keep their own columns, read by older screens.
+  return patchOwnProfile({ socials, instagram: instagram || null, website: website || null });
+}
+
+export async function setSocialsHiddenAction(hidden: boolean): Promise<ActionResult> {
+  if (typeof hidden !== "boolean") return fail("invalid_input");
+  return patchOwnProfile({ socials_hidden: hidden });
+}
+
+/** The BoldUP Pro plan the coach chooses. Nothing is charged: billing is not connected. */
+export async function setPlanAction(plan: string): Promise<ActionResult> {
+  const parsed = z.enum(COACH_PLANS.map((item) => item.key) as [string, ...string[]]).safeParse(plan);
+  if (!parsed.success) return fail("invalid_input");
+  return patchOwnProfile({ plan: parsed.data });
+}
+
+const prefsSchema = z.object(Object.fromEntries(NOTIFICATION_PREF_KEYS.map((key) => [key, z.boolean()])) as Record<(typeof NOTIFICATION_PREF_KEYS)[number], z.ZodBoolean>);
+
+export async function saveNotificationPrefsAction(prefs: Record<string, boolean>): Promise<ActionResult> {
+  const parsed = prefsSchema.safeParse(prefs);
+  if (!parsed.success) return fail("invalid_input");
+  return patchOwnProfile({ notification_prefs: parsed.data });
+}
+
+const contactSchema = z.object({
+  fullName: z.string().trim().min(2).max(80),
+  phone: z
+    .string()
+    .trim()
+    .max(20)
+    .regex(/^[0-9+().\s-]*$/)
+    .transform((value) => value || null),
+});
+
+/** The account holder's name and phone (private: never shown on the public profile). */
+export async function saveContactAction(input: z.input<typeof contactSchema>): Promise<ActionResult> {
+  const parsed = contactSchema.safeParse(input);
+  if (!parsed.success) return fail("invalid_input");
+  const { supabase, userId } = await coachContext();
+  if (!userId) return fail("not_authenticated");
+  // Role and e-mail are frozen by the database; this only touches the two fields below.
+  const { error } = await supabase.from("profiles").update({ full_name: parsed.data.fullName, phone: parsed.data.phone }).eq("id", userId);
+  if (error) return fail(toErrorCode(error));
+  revalidatePath("/pro", "layout");
+  return ok();
+}
+
+// ---------------------------------------------------------------- hour blocks
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Closes one hour of the agenda, or reopens it when it is already closed. The database
+ * refuses a block over a session or a pending request (`slot_unavailable`), and from then
+ * on `open_slots` and `request_booking` treat the hour as unavailable.
+ */
+export async function toggleBlockAction(startsAt: string): Promise<ActionResult<{ blocked: boolean }>> {
+  const parsed = z.iso.datetime({ offset: true }).safeParse(startsAt);
+  if (!parsed.success) return fail("invalid_input");
+  const start = new Date(parsed.data);
+  // whole hours only (Paris is always a whole number of hours from UTC), from now to three months ahead
+  if (start.getTime() % HOUR_MS !== 0) return fail("invalid_input");
+  const now = Date.now();
+  if (start.getTime() + HOUR_MS <= now || start.getTime() > now + 92 * 24 * HOUR_MS) return fail("invalid_input");
+
+  const { supabase, userId } = await coachContext();
+  if (!userId) return fail("not_authenticated");
+  const { data: existing, error: readError } = await supabase.from("availability_blocks").select("id").eq("coach_id", userId).eq("starts_at", start.toISOString()).maybeSingle();
+  if (readError) return fail(toErrorCode(readError));
+
+  if (existing) {
+    const { error } = await supabase.from("availability_blocks").delete().eq("id", existing.id).eq("coach_id", userId);
+    if (error) return fail(toErrorCode(error));
+  } else {
+    const { error } = await supabase
+      .from("availability_blocks")
+      .insert({ coach_id: userId, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + HOUR_MS).toISOString() });
+    if (error) return fail(toErrorCode(error));
+  }
+  const { data } = await supabase.from("coach_profiles").select("slug").eq("id", userId).maybeSingle();
+  refresh(data?.slug);
+  return ok({ blocked: !existing });
+}
+
+// ---------------------------------------------------------------- notifications
+
+/** « Tout marquer comme lu », from the BoldUP Pro notifications screen. */
+export async function markProNotificationsReadAction(): Promise<void> {
+  const { supabase, userId } = await coachContext();
+  if (!userId) return;
+  // The guard trigger only lets a user flip `read_at` on their own notifications.
+  await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("user_id", userId).is("read_at", null);
+  revalidatePath("/pro", "layout");
+  revalidatePath("/notifications");
 }

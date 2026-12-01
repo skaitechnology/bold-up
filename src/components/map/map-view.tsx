@@ -2,14 +2,17 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import { clsx } from "clsx";
+import { CalendarDays, Gift } from "lucide-react";
 import type { Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { EventIcon, PlaceIcon } from "@/components/brand/kind-icon";
 import { SportIcon } from "@/components/brand/sport-icon";
 import { MAP_STYLE_URL } from "@/lib/env";
+import { monogram } from "@/lib/explore";
 import { initials } from "@/lib/format";
 import { distanceKm, type LatLng } from "@/lib/geo";
+import { centroid, clusterPoints, composition, nodeId, planTransitions, spread } from "./cluster";
 import { applyMapTheme, AREA_COLOR } from "./map-theme";
 
 export type MapMarkerKind = "coach" | "venue" | "club" | "street_workout" | "event";
@@ -19,22 +22,31 @@ export type MapMarker = {
   kind: MapMarkerKind;
   lat: number;
   lng: number;
-  /** Short text under the pin: a price for coaches, a date for events. */
+  /** Short text on the pin: a price for coaches, a date for events. */
   label: string;
   title: string;
+  /** A partner place: drawn as a branded volt tile instead of a small grey dot. */
   partner?: boolean;
-  /** Colour key (sport slug, venue category, event kind). Defaults to the kind. */
+  /** Colour key kept on the pin as `data-tone` (sport slug, venue category, event kind). */
   tone?: string;
   /** Coach portrait. Without one, the pin shows initials. */
   photo?: string | null;
   /** Icon key: a sport icon for coaches, a venue category, an event kind. */
   icon?: string;
+  /** Partner monogram, one to three letters. Defaults to the initials of the title. */
+  monogram?: string;
+  /** The partner has an offer… */
+  offer?: boolean;
+  /** …and this is its figure, written on the marker's flag ("−20 %"). Without it the flag shows a gift. */
+  flag?: string;
+  /** A coach who currently accepts requests (real data): the ring pulses softly. */
+  live?: boolean;
 };
 
 type Padding = { top: number; bottom: number; left: number; right: number };
 
 /** What a parent can ask the map to do (its own buttons, placed where it likes). */
-export type MapApi = { zoomBy: (delta: number) => void; fitAll: () => void };
+export type MapApi = { zoomBy: (delta: number) => void; fitAll: () => void; flyTo: (target: LatLng, minZoom?: number) => void };
 
 type Props = {
   center: LatLng;
@@ -69,7 +81,7 @@ type Props = {
   focus?: { id: string; nonce: number } | null;
   /** Tilts the camera and raises the buildings. */
   pitched?: boolean;
-  /** Room taken by overlays (search bar, preview card), kept clear when framing. */
+  /** Room taken by overlays (search bar, sheet), kept clear when framing and flying. */
   padding?: Partial<Padding>;
   /** Accessible name of a cluster bubble. */
   clusterLabel?: (count: number) => string;
@@ -92,79 +104,78 @@ function circlePolygon(center: LatLng, radiusKm: number, steps = 72) {
 // ---------------------------------------------------------------- clustering
 
 /** What is drawn at one spot: a single pin, or a bubble standing for several. */
-type Node = { id: string; lat: number; lng: number; items: MapMarker[]; element: HTMLDivElement };
+type Node = { id: string; lat: number; lng: number; items: MapMarker[]; element: HTMLDivElement; /** Set while it animates away. */ leavingUntil?: number };
 
-const CLUSTER_RADIUS_PX = 46;
 /** From this zoom on every pin is shown on its own. */
 const CLUSTER_MAX_ZOOM = 15.2;
-const KIND_ORDER: MapMarkerKind[] = ["coach", "event", "club", "street_workout", "venue"];
+/** How long a pin that merges or is filtered out stays drawn, to play its exit. */
+const LEAVE_MS = 240;
 
-/**
- * Greedy screen-space clustering: pins closer than a thumb's width merge into one bubble.
- * People and places never merge with each other, so portraits stay visible, and the
- * selected pin always stands alone.
- */
-function groupMarkers(map: MapLibreMap, markers: MapMarker[], activeId: string | null | undefined, enabled: boolean | "places") {
-  const groups: { lat: number; lng: number; items: MapMarker[] }[] = [];
-  const single = (marker: MapMarker) => groups.push({ lat: marker.lat, lng: marker.lng, items: [marker] });
-  if (!enabled || map.getZoom() >= CLUSTER_MAX_ZOOM) {
-    markers.forEach(single);
-    return groups;
-  }
-  const points = markers.map((marker) => ({ marker, point: map.project([marker.lng, marker.lat]) }));
-  const used = new Set<number>();
-  points.forEach((anchor, i) => {
-    if (used.has(i)) return;
-    used.add(i);
-    const people = anchor.marker.kind === "coach";
-    if (anchor.marker.id === activeId || (people && enabled === "places")) return single(anchor.marker);
-    const items = [anchor.marker];
-    for (let j = i + 1; j < points.length; j++) {
-      const other = points[j]!;
-      if (used.has(j) || other.marker.id === activeId || (other.marker.kind === "coach") !== people) continue;
-      const dx = anchor.point.x - other.point.x;
-      const dy = anchor.point.y - other.point.y;
-      if (dx * dx + dy * dy < CLUSTER_RADIUS_PX * CLUSTER_RADIUS_PX) {
-        items.push(other.marker);
-        used.add(j);
-      }
-    }
-    if (items.length === 1) return single(anchor.marker);
-    groups.push({
-      lat: items.reduce((sum, item) => sum + item.lat, 0) / items.length,
-      lng: items.reduce((sum, item) => sum + item.lng, 0) / items.length,
-      items,
-    });
-  });
-  return groups;
+/** People merge with people, partners with partners, everything else together: a portrait or a partner is never swallowed by a count of places. */
+type Family = "people" | "partner" | "place";
+const isPartnerPlace = (marker: MapMarker) => Boolean(marker.partner) && marker.kind !== "coach" && marker.kind !== "event";
+const familyOf = (marker: MapMarker): Family => (marker.kind === "coach" ? "people" : isPartnerPlace(marker) ? "partner" : "place");
+
+/** What a bubble of places is made of, most notable first. */
+const MIX_ORDER = ["event", "club", "street_workout", "venue", "shop"] as const;
+type Mix = (typeof MIX_ORDER)[number];
+const mixOf = (marker: MapMarker): Mix => (marker.kind === "venue" ? (marker.icon === "shop" ? "shop" : "venue") : marker.kind === "coach" ? "venue" : marker.kind);
+
+function groupMarkers(map: MapLibreMap, markers: MapMarker[], activeId: string | null | undefined, enabled: boolean | "places"): MapMarker[][] {
+  if (!enabled || map.getZoom() >= CLUSTER_MAX_ZOOM) return markers.map((marker) => [marker]);
+  return clusterPoints(
+    markers.map((marker) => {
+      const point = map.project([marker.lng, marker.lat]);
+      const family = familyOf(marker);
+      return { item: marker, x: point.x, y: point.y, family, alone: marker.id === activeId || (family === "people" && enabled === "places") };
+    }),
+  );
 }
 
 /** Everything about a marker that changes how it is drawn. */
 const markerSignature = (marker: MapMarker) =>
-  `${marker.id}@${marker.lat},${marker.lng}:${marker.kind}:${marker.label}:${marker.tone ?? ""}:${marker.icon ?? ""}:${marker.photo ?? ""}:${marker.partner ? 1 : 0}:${marker.title}`;
-const nodeSignature = (node: Node) => `${node.id}@${node.lat},${node.lng}>${node.items.map(markerSignature).join("+")}`;
+  `${marker.id}@${marker.lat},${marker.lng}:${marker.kind}:${marker.label}:${marker.tone ?? ""}:${marker.icon ?? ""}:${marker.photo ?? ""}:${marker.partner ? 1 : 0}:${marker.monogram ?? ""}:${marker.flag ?? ""}:${marker.offer ? 1 : 0}:${marker.live ? 1 : 0}:${marker.title}`;
+const nodeSignature = (node: Node) => `${node.id}@${node.lat},${node.lng}${node.leavingUntil ? "~" : ""}>${node.items.map(markerSignature).join("+")}`;
 const NO_MARKERS: MapMarker[] = [];
 
-const nodeId = (items: MapMarker[]) =>
-  items.length === 1
-    ? items[0]!.id
-    : `cluster:${items
-        .map((item) => item.id)
-        .sort()
-        .join("|")}`;
+/** Where the picture of a pin sits inside its element (pins with a caption are anchored on the picture, not on the whole block). */
+const PICTURE_CENTER = { coach: 25, partner: 20 } as const;
+
+function anchorOf(items: MapMarker[]): { anchor: "top" | "center"; offset: [number, number] } {
+  const first = items[0]!;
+  if (items.length > 1) return { anchor: "center", offset: [0, 0] };
+  if (first.kind === "coach") return { anchor: "top", offset: [0, -PICTURE_CENTER.coach] };
+  if (isPartnerPlace(first)) return { anchor: "top", offset: [0, -PICTURE_CENTER.partner] };
+  return { anchor: "center", offset: [0, 0] };
+}
+
+/** Half the room a pin or a bubble needs on screen, used to nudge apart those that would cover each other. */
+function roomOf(items: MapMarker[]): number {
+  const first = items[0]!;
+  if (items.length > 1) return familyOf(first) === "place" ? 27 : 30;
+  if (first.kind === "coach") return 29;
+  if (isPartnerPlace(first)) return 25;
+  if (first.kind === "event") return 30; // a dated label is wide
+  return 15;
+}
+
+/** Zoom bands the stylesheet reacts to (partner names appear when the map is close enough). */
+const zoomBand = (zoom: number) => (zoom >= 13.3 ? "near" : zoom >= 11.5 ? "mid" : "far");
 
 // ---------------------------------------------------------------- pins
 
 function Pin({ item, active, onClick }: { item: MapMarker; active: boolean; onClick: () => void }) {
-  const fallbackKey = item.kind === "venue" ? "gym" : item.kind;
+  const category = item.icon ?? (item.kind === "venue" ? "gym" : item.kind);
+  const partner = isPartnerPlace(item);
   return (
     <button
       type="button"
       className="bu-pin"
       data-kind={item.kind}
-      data-tone={item.tone ?? fallbackKey}
+      data-tone={item.tone ?? (partner ? "partner" : item.kind === "venue" ? "gym" : item.kind)}
       data-active={active ? "true" : "false"}
       data-partner={item.partner ? "true" : undefined}
+      data-live={item.kind === "coach" && item.live ? "true" : undefined}
       data-testid={`pin-${item.kind}`}
       aria-label={item.title}
       aria-pressed={active}
@@ -178,22 +189,33 @@ function Pin({ item, active, onClick }: { item: MapMarker; active: boolean; onCl
               {item.photo ? <img src={item.photo} alt="" draggable={false} /> : <span className="bu-pin-initials">{initials(item.title)}</span>}
               {item.icon ? (
                 <span className="bu-pin-badge">
-                  <SportIcon icon={item.icon} size={12} />
+                  <SportIcon icon={item.icon} size={11} />
                 </span>
               ) : null}
             </span>
             {item.label ? <span className="bu-pin-label">{item.label}</span> : null}
           </>
         ) : item.kind === "event" ? (
-          <>
-            <span className="bu-pin-tile">
-              <EventIcon kind={item.icon ?? "local"} size={20} />
-            </span>
+          <span className="bu-pin-date">
+            <EventIcon kind={item.icon ?? "local"} size={14} />
             {item.label ? <span className="bu-pin-label">{item.label}</span> : null}
+          </span>
+        ) : partner ? (
+          <>
+            <span className="bu-pin-brand">
+              <span className="bu-pin-monogram" data-long={(item.monogram ?? "").length > 2 ? "true" : undefined}>
+                {item.monogram || monogram(item.title)}
+              </span>
+              <span className="bu-pin-kind">
+                <PlaceIcon category={category} size={10} />
+              </span>
+              {item.flag || item.offer ? <span className="bu-pin-flag">{item.flag ?? <Gift size={11} aria-hidden />}</span> : null}
+            </span>
+            <span className="bu-pin-name">{item.title}</span>
           </>
         ) : (
-          <span className="bu-pin-tile">
-            <PlaceIcon category={item.icon ?? fallbackKey} size={item.kind === "venue" ? 15 : 19} />
+          <span className="bu-pin-dot">
+            <PlaceIcon category={category} size={item.kind === "venue" ? 13 : 15} />
           </span>
         )}
       </span>
@@ -201,24 +223,64 @@ function Pin({ item, active, onClick }: { item: MapMarker; active: boolean; onCl
   );
 }
 
-/** The ring of a bubble shows what it holds: one slice per kind of pin. */
-function clusterRing(items: MapMarker[]): string {
-  const slices: string[] = [];
-  let from = 0;
-  for (const kind of KIND_ORDER) {
-    const share = (items.filter((item) => item.kind === kind).length / items.length) * 100;
-    if (share === 0) continue;
-    slices.push(`var(--kind-${kind}) ${from}% ${from + share}%`);
-    from += share;
-  }
-  return `conic-gradient(${slices.join(", ")})`;
+/** The ring of a bubble shows what it holds: one slice per kind of pin, with a hairline between slices. */
+function mixRing(items: MapMarker[]): string {
+  const slices = composition(items.map(mixOf), MIX_ORDER);
+  if (slices.length === 1) return `var(--mix-${slices[0]!.kind})`;
+  const gap = 1.4;
+  const stops = slices.flatMap((slice) => [`var(--mix-${slice.kind}) ${slice.from}% ${slice.to - gap}%`, `transparent ${slice.to - gap}% ${slice.to}%`]);
+  return `conic-gradient(${stops.join(", ")})`;
 }
 
 function Cluster({ items, label, onClick }: { items: MapMarker[]; label: string; onClick: () => void }) {
-  const style = { "--size": `${Math.min(68, 42 + items.length * 2)}px`, "--ring": clusterRing(items) } as CSSProperties;
+  const family = familyOf(items[0]!);
+  const shared = { type: "button" as const, className: "bu-cluster", "data-family": family, "aria-label": label, title: label, "data-testid": "pin-cluster", onClick };
+
+  // people: a face in front, another behind it, and how many they are
+  if (family === "people") {
+    const [front, behind] = items;
+    const face = (item: MapMarker, back?: boolean) =>
+      item.photo ? (
+        <img src={item.photo} alt="" draggable={false} className="bu-cluster-face" data-back={back ? "true" : undefined} />
+      ) : (
+        <span className="bu-cluster-face" data-back={back ? "true" : undefined}>
+          {initials(item.title)}
+        </span>
+      );
+    return (
+      <button {...shared}>
+        {behind ? face(behind, true) : null}
+        {face(front!)}
+        <span className="bu-cluster-count">{items.length}</span>
+      </button>
+    );
+  }
+  // partners: a monogram in front, the next tile behind it
+  if (family === "partner") {
+    const [front, behind] = items;
+    return (
+      <button {...shared}>
+        {behind ? (
+          <span className="bu-cluster-brand" data-back="true">
+            {behind.monogram || monogram(behind.title)}
+          </span>
+        ) : null}
+        <span className="bu-cluster-brand">{front!.monogram || monogram(front!.title)}</span>
+        <span className="bu-cluster-count">{items.length}</span>
+      </button>
+    );
+  }
+  // places and events: a count, a ring cut by kind, and the icons of what is inside
+  const kinds = composition(items.map(mixOf), MIX_ORDER).slice(0, 3);
+  const style = { "--size": `${Math.min(62, 46 + items.length * 1.6)}px`, "--ring": mixRing(items) } as CSSProperties;
   return (
-    <button type="button" className="bu-cluster" style={style} aria-label={label} title={label} data-testid="pin-cluster" onClick={onClick}>
-      <span>{items.length}</span>
+    <button {...shared} style={style}>
+      <span className="bu-cluster-core">
+        <span className="bu-cluster-count">{items.length}</span>
+        <span className="bu-cluster-mix" aria-hidden>
+          {kinds.map((slice) => (slice.kind === "event" ? <CalendarDays key={slice.kind} size={10} /> : <PlaceIcon key={slice.kind} category={slice.kind === "venue" ? "gym" : slice.kind} size={10} />))}
+        </span>
+      </span>
     </button>
   );
 }
@@ -226,9 +288,11 @@ function Cluster({ items, label, onClick }: { items: MapMarker[]; label: string;
 // ---------------------------------------------------------------- map
 
 /**
- * The live map (MapLibre GL + OpenStreetMap data served by OpenFreeMap), in Bold Up's own
- * colours. Pins are real DOM elements rendered by React: coach portraits, one shape and
- * colour per kind of place, bubbles that split as you zoom in.
+ * The live map (MapLibre GL + OpenStreetMap data served by OpenFreeMap), in BoldUP's own
+ * colours. Pins are real DOM elements rendered by React: coach portraits in a volt ring,
+ * partner places as branded volt tiles, everything else small and grey, events as dated
+ * labels. Pins that would overlap merge into bubbles that visibly split and merge as the
+ * camera moves in and out.
  */
 export function MapView({
   center,
@@ -254,11 +318,17 @@ export function MapView({
   className,
 }: Props) {
   const { lat: centerLat, lng: centerLng } = center;
+  const rootRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const libRef = useRef<typeof import("maplibre-gl") | null>(null);
   const pinsRef = useRef(new Map<string, { marker: Marker; element: HTMLDivElement }>());
   const meRef = useRef<Marker | null>(null);
+  const nodesRef = useRef<Node[]>([]);
+  const pruneTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The pin just tapped: the camera flies to it once the parent has made it the active one. */
+  const pendingFocus = useRef<string | null>(null);
+  const framedOnce = useRef(false);
   const live = useRef({ onSelect, markers, activeId, cluster, padding });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -273,31 +343,122 @@ export function MapView({
     return { top: 70 + (extra.top ?? 0), bottom: 70 + (extra.bottom ?? 0), left: 60 + (extra.left ?? 0), right: 60 + (extra.right ?? 0) };
   }, []);
 
-  /** Works out which pins and bubbles to draw at the current zoom, and places them. */
+  const commit = useCallback((next: Node[]) => {
+    const current = nodesRef.current;
+    // Same pins at the same spots: keep the current ones, so nothing re-renders (or loops).
+    if (current.length === next.length && current.every((node, index) => nodeSignature(node) === nodeSignature(next[index]!))) return;
+    nodesRef.current = next;
+    setNodes(next);
+  }, []);
+
+  /** Takes away the pins whose exit has played (and checks again while some are still on their way out). */
+  const armPrune = useCallback(
+    (delay: number) => {
+      if (pruneTimer.current) return;
+      pruneTimer.current = setTimeout(function run() {
+        pruneTimer.current = null;
+        const now = performance.now();
+        const kept = nodesRef.current.filter((node) => !node.leavingUntil || node.leavingUntil > now);
+        commit(kept);
+        if (kept.some((node) => node.leavingUntil)) pruneTimer.current = setTimeout(run, 60);
+      }, delay);
+    },
+    [commit],
+  );
+
+  /** Works out which pins and bubbles to draw at the current zoom, places them, and says how each change is animated. */
   const layout = useCallback(() => {
     const map = mapRef.current;
     const lib = libRef.current;
     if (!map || !lib) return;
     const store = pinsRef.current;
-    const next: Node[] = groupMarkers(map, live.current.markers, live.current.activeId, live.current.cluster).map((group) => {
-      const id = nodeId(group.items);
-      let entry = store.get(id);
+    const now = performance.now();
+    const shown = nodesRef.current;
+    const staying = shown.filter((node) => !node.leavingUntil);
+    const groups = groupMarkers(map, live.current.markers, live.current.activeId, live.current.cluster).map((items) => ({
+      id: nodeId(items.map((item) => item.id)),
+      items,
+      ...(items.length === 1 ? { lat: items[0]!.lat, lng: items[0]!.lng } : centroid(items)),
+    }));
+    const toRef = (node: { id: string; items: MapMarker[] }) => ({ id: node.id, members: node.items.map((item) => item.id) });
+    const plan = planTransitions(staying.map(toRef), groups.map(toRef));
+    const before = new Map(staying.map((node) => [node.id, node]));
+    const after = new Map(groups.map((group) => [group.id, group]));
+    const screen = (point: LatLng) => map.project([point.lng, point.lat]);
+    // pins of different families that would cover each other step aside by a few pixels
+    // (not once the map is close enough for every pin to stand at its exact spot)
+    const clustering = Boolean(live.current.cluster) && map.getZoom() < CLUSTER_MAX_ZOOM;
+    const shifts = clustering
+      ? spread(
+          groups.map((group) => {
+            const point = screen(group);
+            return { x: point.x, y: point.y, radius: roomOf(group.items), fixed: group.items.length === 1 && group.items[0]!.id === live.current.activeId };
+          }),
+        )
+      : null;
+    let fresh = 0;
+
+    const next: Node[] = groups.map((group, index) => {
+      const base = anchorOf(group.items);
+      const shift = shifts?.[index];
+      const offset: [number, number] = shift ? [base.offset[0] + Math.round(shift.dx), base.offset[1] + Math.round(shift.dy)] : base.offset;
+      let entry = store.get(group.id);
       if (!entry) {
         const element = document.createElement("div");
-        const first = group.items[0]!;
-        // a coach or event pin has a label under it: anchor on the picture, not on the whole block
-        const offset: [number, number] | undefined = group.items.length > 1 ? undefined : first.kind === "coach" ? [0, -29] : first.kind === "event" ? [0, -23] : undefined;
-        const marker = new lib.Marker({ element, anchor: offset ? "top" : "center", offset }).setLngLat([group.lng, group.lat]).addTo(map);
+        const origin = before.get(plan.enterFrom[group.id] ?? "");
+        if (origin) {
+          // a bubble opens: this pin comes out of where the bubble was
+          const from = screen(origin);
+          const to = screen(group);
+          element.dataset.enter = "split";
+          element.style.setProperty("--dx", `${Math.round(from.x - to.x)}px`);
+          element.style.setProperty("--dy", `${Math.round(from.y - to.y)}px`);
+        } else {
+          // a plain arrival: pins drop in one after another
+          element.style.setProperty("--i", String(Math.min(fresh++, 14)));
+        }
+        const marker = new lib.Marker({ element, anchor: base.anchor, offset }).setLngLat([group.lng, group.lat]).addTo(map);
         entry = { marker, element };
-        store.set(id, entry);
+        store.set(group.id, entry);
       } else {
         entry.marker.setLngLat([group.lng, group.lat]);
+        const current = entry.marker.getOffset();
+        if (current.x !== offset[0] || current.y !== offset[1]) entry.marker.setOffset(offset);
+        if (entry.element.dataset.leaving) {
+          // it was on its way out and is wanted again
+          delete entry.element.dataset.leaving;
+          delete entry.element.dataset.enter;
+        }
       }
-      return { id, lat: group.lat, lng: group.lng, items: group.items, element: entry.element };
+      return { id: group.id, lat: group.lat, lng: group.lng, items: group.items, element: entry.element };
     });
-    // Same pins at the same spots: keep the current ones, so nothing re-renders (or loops).
-    setNodes((current) => (current.length === next.length && current.every((node, index) => nodeSignature(node) === nodeSignature(next[index]!)) ? current : next));
-  }, []);
+
+    // what is no longer drawn plays its exit before it is removed
+    const leaving: Node[] = [];
+    for (const node of shown) {
+      if (after.has(node.id)) continue;
+      if (node.leavingUntil) {
+        if (node.leavingUntil > now) leaving.push(node);
+        continue;
+      }
+      const element = store.get(node.id)?.element;
+      const target = after.get(plan.leaveTo[node.id] ?? "");
+      if (element && target) {
+        // bubbles merge: this pin travels into the new one
+        const from = screen(node);
+        const to = screen(target);
+        element.style.setProperty("--dx", `${Math.round(to.x - from.x)}px`);
+        element.style.setProperty("--dy", `${Math.round(to.y - from.y)}px`);
+        element.dataset.leaving = "merge";
+      } else if (element) {
+        element.dataset.leaving = "out";
+      }
+      leaving.push({ ...node, leavingUntil: now + LEAVE_MS });
+    }
+
+    commit([...next, ...leaving]);
+    if (leaving.length) armPrune(LEAVE_MS + 20);
+  }, [commit, armPrune]);
 
   // ---- create the map once
   useEffect(() => {
@@ -324,15 +485,24 @@ export function MapView({
         });
         map.touchZoomRotate.disableRotation();
         if (controls) map.addControl(new lib.NavigationControl({ showCompass: false }), "top-right");
+        const band = () => {
+          if (rootRef.current) rootRef.current.dataset.zoom = zoomBand(map.getZoom());
+        };
         map.on("load", () => {
           if (cancelled) return;
           applyMapTheme(map);
+          band();
           setReady(true);
         });
-        // pins regroup while zooming; panning never changes which pins overlap
+        // pins regroup while zooming, once per frame: bubbles split and merge as the camera
+        // moves, not after it has stopped. Panning never changes which pins overlap.
         map.on("zoom", () => {
-          cancelAnimationFrame(frame);
-          frame = requestAnimationFrame(layout);
+          band();
+          if (frame) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            layout();
+          });
         });
         map.on("click", (event) => {
           const target = event.originalEvent?.target;
@@ -352,12 +522,18 @@ export function MapView({
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      if (pruneTimer.current) clearTimeout(pruneTimer.current);
+      pruneTimer.current = null;
       store.forEach(({ marker }) => marker.remove());
       store.clear();
+      nodesRef.current = [];
       meRef.current?.remove();
       meRef.current = null;
       mapRef.current?.remove();
       mapRef.current = null;
+      // if the effect runs again on the same instance (hot reload), start clean with the new map
+      setNodes([]);
+      setReady(false);
     };
     // The map is created once; later prop changes are applied by the effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -396,9 +572,22 @@ export function MapView({
   }, []);
 
   const selectPin = (item: MapMarker) => {
+    if (focusOnSelect) {
+      // tapped again while already selected: nothing will change upstream, fly now
+      if (activeId === item.id) flyTo(item);
+      else pendingFocus.current = item.id;
+    }
     onSelect?.(item.id);
-    if (focusOnSelect) flyTo(item);
   };
+
+  // ---- fly to the pin that was just tapped, once the parent has selected it: by then the
+  // room taken by its sheet (`padding`) is known, so the pin lands in the part left free
+  useEffect(() => {
+    if (!ready || !activeId || pendingFocus.current !== activeId) return;
+    pendingFocus.current = null;
+    const target = live.current.markers.find((marker) => marker.id === activeId);
+    if (target) flyTo(target);
+  }, [activeId, ready, flyTo]);
 
   /** A bubble opens up: the camera moves in until its pins come apart. */
   const openCluster = (items: MapMarker[]) => {
@@ -425,11 +614,12 @@ export function MapView({
         for (const marker of all) bounds.extend([marker.lng, marker.lat]);
         map.fitBounds(bounds, { padding: framePadding(), maxZoom: 14.5, duration: 800 });
       },
+      flyTo,
     };
     return () => {
       apiRef.current = null;
     };
-  }, [apiRef, ready, framePadding]);
+  }, [apiRef, ready, framePadding, flyTo]);
 
   // ---- fly to a marker chosen outside the map (a card in a list)
   const focusId = focus?.id;
@@ -495,6 +685,10 @@ export function MapView({
     const map = mapRef.current;
     const lib = libRef.current;
     if (!ready || !map || !lib || fitKey === undefined) return;
+    // opened on a pin (a shared link): the camera goes to that pin, not to the overview
+    const first = !framedOnce.current;
+    framedOnce.current = true;
+    if (first && live.current.activeId && markers.some((marker) => marker.id === live.current.activeId)) return;
     if (markers.length === 0) {
       map.easeTo({ center: [center.lng, center.lat], zoom, duration: 500 });
       return;
@@ -516,20 +710,22 @@ export function MapView({
   }, [recenterSignal]);
 
   return (
-    <div className={clsx("relative overflow-hidden bg-sand2", className)} data-testid="map" data-ready={ready ? "true" : "false"}>
+    <div ref={rootRef} className={clsx("bu-map relative overflow-hidden bg-sand", className)} data-testid="map" data-ready={ready ? "true" : "false"}>
       {/* MapLibre sets position:relative on its container, so it is sized with h/w rather than inset. */}
       <div ref={containerRef} className="h-full w-full" />
-      {nodes.map((node) =>
-        createPortal(
-          node.items.length === 1 ? (
-            <Pin item={node.items[0]!} active={node.items[0]!.id === activeId} onClick={() => selectPin(node.items[0]!)} />
+      {nodes.map((node) => {
+        const only = node.items.length === 1 ? node.items[0]! : null;
+        const leaving = Boolean(node.leavingUntil);
+        return createPortal(
+          only ? (
+            <Pin item={only} active={!leaving && only.id === activeId} onClick={() => selectPin(only)} />
           ) : (
             <Cluster items={node.items} label={clusterLabel ? clusterLabel(node.items.length) : String(node.items.length)} onClick={() => openCluster(node.items)} />
           ),
           node.element,
           node.id,
-        ),
-      )}
+        );
+      })}
       {!ready && !failed ? <div className="skeleton absolute inset-0 !rounded-none" aria-hidden /> : null}
       {failed ? (
         <div className="absolute inset-0 flex items-center justify-center bg-sand px-6 text-center text-[14px] text-muted">{fallback}</div>

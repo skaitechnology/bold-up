@@ -33,7 +33,7 @@ export function HomeSearch({ sports }: { sports: Sport[] }) {
         <select
           value={sport}
           onChange={(event) => setSport(event.target.value)}
-          className="h-12 w-full appearance-none rounded-2xl bg-white px-4 text-[16px] font-medium text-ink outline-none md:rounded-full md:text-[15px]"
+          className="h-12 w-full appearance-none rounded-2xl bg-white px-4 text-[16px] font-medium text-black outline-none md:rounded-full md:text-[15px]"
           data-testid="home-sport"
         >
           <option value="">{h.allSports}</option>

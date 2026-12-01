@@ -29,7 +29,6 @@ export function CityCombobox({
   onChange,
   placeholder,
   allowLocate = true,
-  inverse,
   inputId,
   className,
 }: {
@@ -37,6 +36,7 @@ export function CityCombobox({
   onChange: (place: PlaceValue) => void;
   placeholder?: string;
   allowLocate?: boolean;
+  /** Kept for callers written for the light theme; the field has one look now. */
   inverse?: boolean;
   inputId?: string;
   className?: string;
@@ -129,7 +129,7 @@ export function CityCombobox({
       <div
         className={clsx(
           "flex h-12 items-center gap-2 rounded-2xl border px-3.5 transition",
-          inverse ? "border-transparent bg-white" : "border-line2 bg-paper focus-within:border-ink focus-within:ring-4 focus-within:ring-ink/8",
+          "border-line2 bg-sand focus-within:border-volt focus-within:ring-4 focus-within:ring-volt/15",
         )}
       >
         <MapPin size={18} aria-hidden className="shrink-0 text-muted" />

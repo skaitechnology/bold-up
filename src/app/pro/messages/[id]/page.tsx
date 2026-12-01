@@ -25,7 +25,8 @@ export default async function ProConversationPage({ params }: { params: Promise<
       t={t}
       locale={locale}
       emptyText={t.account.messages.emptyTextCoach}
-      heightClass="h-[calc(100dvh-64px-92px-24px-env(safe-area-inset-bottom))] lg:h-[calc(100dvh-104px)]"
+      // the thread fills what the shell leaves: top bar, page padding and tab bar on phones; page padding on desktop
+      heightClass="h-[calc(100dvh-60px-28px-96px-env(safe-area-inset-bottom))] min-h-[360px] lg:h-[calc(100dvh-128px)]"
     />
   );
 }

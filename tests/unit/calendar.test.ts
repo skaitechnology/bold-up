@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildSessionIcs, foldLine } from "@/components/booking/ics";
 import {
   BOOKING_HORIZON_DAYS,
   DEFAULT_CALENDAR_VIEW,
@@ -189,5 +190,46 @@ describe("Paris time", () => {
     expect(nextDayWith(days, "2026-11-28")).toBe("2026-12-03");
     expect(nextDayWith(days, "2026-12-11")).toBe("2026-11-27"); // nothing later: back to the first
     expect(nextDayWith([], "2026-11-26")).toBeNull();
+  });
+});
+
+describe("a session as a calendar file", () => {
+  const session = {
+    uid: "b17ee4ba",
+    title: "Yoga individuel avec Sarah Lemoine",
+    description: "Demande en attente de confirmation par le coach.\nAnnulation gratuite jusqu'à 24 h avant la séance; ensuite, 100 % est dû.",
+    location: "À domicile",
+    startsAt: "2026-12-01T07:00:00.000Z",
+    endsAt: "2026-12-01T08:00:00.000Z",
+    tentative: true,
+  };
+  const ics = buildSessionIcs(session, new Date("2026-11-30T12:00:00Z"));
+  const lines = ics.split("\r\n");
+
+  it("is one event, in UTC, between the calendar markers", () => {
+    expect(lines[0]).toBe("BEGIN:VCALENDAR");
+    expect(lines.filter((line) => line === "BEGIN:VEVENT")).toHaveLength(1);
+    expect(lines).toContain("UID:b17ee4ba@boldup");
+    expect(lines).toContain("DTSTAMP:20261130T120000Z");
+    // 08:00 in Paris in winter is 07:00 UTC: the calendar app shifts it back
+    expect(lines).toContain("DTSTART:20261201T070000Z");
+    expect(lines).toContain("DTEND:20261201T080000Z");
+    expect(ics.endsWith("END:VEVENT\r\nEND:VCALENDAR\r\n")).toBe(true);
+  });
+  it("marks a request the coach has not answered as tentative", () => {
+    expect(lines).toContain("STATUS:TENTATIVE");
+    expect(buildSessionIcs({ ...session, tentative: false })).toContain("STATUS:CONFIRMED");
+  });
+  it("escapes commas, semicolons and line breaks in text", () => {
+    const unfolded = ics.replace(/\r\n /g, "");
+    expect(unfolded).toContain("DESCRIPTION:Demande en attente de confirmation par le coach.\\nAnnulation gratuite jusqu'à 24 h avant la séance\\; ensuite\\, 100 % est dû.");
+    expect(unfolded).toContain("LOCATION:À domicile");
+  });
+  it("folds lines longer than 75 octets, counting accents as two", () => {
+    const encoder = new TextEncoder();
+    for (const line of lines) expect(encoder.encode(line).length).toBeLessThanOrEqual(75);
+    const folded = foldLine(`SUMMARY:${"é".repeat(60)}`);
+    expect(folded.split("\r\n ").join("")).toBe(`SUMMARY:${"é".repeat(60)}`);
+    expect(folded.split("\r\n").length).toBeGreaterThan(1);
   });
 });

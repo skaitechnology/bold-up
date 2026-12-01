@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const STATUSES = ["draft", "awaiting_review", "changes_requested", "approved", "rejected", "suspended"] as const;
-const selectClass = "h-11 rounded-full border border-line2 bg-paper px-4 text-[14px] font-medium text-ink outline-none focus:border-ink";
+const selectClass = "h-11 !rounded-full border border-line2 bg-sand px-4 text-[14.5px] text-ink !outline-none transition-colors placeholder:text-faint hover:border-faint focus:border-volt cursor-pointer font-medium";
 
 export default async function AdminCoachesPage({ searchParams }: { searchParams: Promise<{ q?: string; statut?: string; sport?: string }> }) {
   const [params, { t, locale }, sports] = await Promise.all([searchParams, getI18n(), listSports()]);
@@ -37,7 +37,7 @@ export default async function AdminCoachesPage({ searchParams }: { searchParams:
             name="q"
             defaultValue={params.q ?? ""}
             placeholder={c.search}
-            className="h-11 w-full rounded-full border border-line2 bg-paper pl-11 pr-4 text-[15px] text-ink outline-none focus:border-ink"
+            className="h-11 !rounded-full border border-line2 bg-sand px-4 text-[14.5px] text-ink !outline-none transition-colors placeholder:text-faint hover:border-faint focus:border-volt w-full !pl-11"
           />
         </label>
         <select name="statut" defaultValue={status ?? ""} aria-label={c.columns.status} className={selectClass}>
@@ -61,12 +61,12 @@ export default async function AdminCoachesPage({ searchParams }: { searchParams:
         </Button>
       </form>
 
-      <p className="text-[13.5px] text-muted">{c.results(coaches.length)}</p>
+      <p className="eyebrow text-faint">{c.results(coaches.length)}</p>
       {coaches.length === 0 ? (
         <EmptyState icon={UserX} title={c.empty} />
       ) : (
-        <div className="overflow-hidden rounded-[24px] border border-line bg-paper">
-          <div className="hidden grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_40px] gap-4 border-b border-line px-5 py-3 text-[12px] font-semibold uppercase tracking-wide text-faint lg:grid">
+        <div className="border-y border-line">
+          <div className="hidden grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_40px] gap-4 border-b border-line px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-faint lg:grid">
             <span>{c.columns.coach}</span>
             <span>{c.columns.city}</span>
             <span>{c.columns.sports}</span>
@@ -79,13 +79,13 @@ export default async function AdminCoachesPage({ searchParams }: { searchParams:
               <li key={coach.id} className="border-t border-line first:border-t-0">
                 <Link
                   href={`/admin/coachs/${coach.id}`}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3.5 hover:bg-sand lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_40px] lg:px-5"
+                  className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-2 py-4 transition-colors hover:bg-paper focus-visible:!rounded-2xl lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_40px]"
                   data-testid="admin-coach-row"
                 >
                   <span className="flex min-w-0 items-center gap-3">
-                    <Avatar src={mediaUrl(coach.photo_path)} name={coach.display_name || coach.email} size={40} />
+                    <Avatar src={mediaUrl(coach.photo_path)} name={coach.display_name || coach.email} size={42} />
                     <span className="min-w-0">
-                      <span className="flex items-center gap-2 truncate text-[15px] font-semibold text-ink">
+                      <span className="flex items-center gap-2 truncate font-display text-[15.5px] font-bold tracking-[-0.01em] text-ink">
                         <span className="truncate">{coach.display_name || "—"}</span>
                         {coach.is_demo ? <DemoBadge label={t.common.demo} /> : null}
                       </span>
@@ -104,8 +104,8 @@ export default async function AdminCoachesPage({ searchParams }: { searchParams:
                       </Badge>
                     ) : null}
                   </span>
-                  <span className="hidden text-[13px] text-muted lg:block">{formatDate(coach.created_at, locale)}</span>
-                  <ChevronRight size={17} aria-hidden className="hidden justify-self-end text-faint lg:block" />
+                  <span className="tabular hidden text-[13px] text-muted lg:block">{formatDate(coach.created_at, locale)}</span>
+                  <ChevronRight size={17} aria-hidden className="hidden justify-self-end text-faint transition-[color,translate] duration-200 group-hover:translate-x-0.5 group-hover:text-ink lg:block" />
                 </Link>
               </li>
             ))}

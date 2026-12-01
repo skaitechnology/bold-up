@@ -11,7 +11,7 @@ const FR: LegalSection[] = [
   {
     title: "Qui traite vos données ?",
     paragraphs: [
-      "Bold Up est une plateforme de mise en relation entre des coachs sportifs indépendants et des particuliers. L'éditeur du service est responsable du traitement des données décrites ci-dessous. Ses coordonnées complètes et celles de son contact « protection des données » seront indiquées ici avant l'ouverture au public.",
+      "BoldUP est une plateforme de mise en relation entre des coachs sportifs indépendants et des particuliers. L'éditeur du service est responsable du traitement des données décrites ci-dessous. Ses coordonnées complètes et celles de son contact « protection des données » seront indiquées ici avant l'ouverture au public.",
     ],
   },
   {
@@ -76,7 +76,7 @@ const EN: LegalSection[] = [
   {
     title: "Who processes your data?",
     paragraphs: [
-      "Bold Up is a platform connecting independent sports coaches with individuals. The publisher of the service is the controller of the data described below. Its full contact details, and those of its data protection contact, will be listed here before the public launch.",
+      "BoldUP is a platform connecting independent sports coaches with individuals. The publisher of the service is the controller of the data described below. Its full contact details, and those of its data protection contact, will be listed here before the public launch.",
     ],
   },
   {

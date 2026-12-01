@@ -4,7 +4,7 @@ import { clsx } from "clsx";
 import { Check, FileUp, LoaderCircle, Plus, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Notice } from "@/components/ui/misc";
 import { Sheet } from "@/components/ui/sheet";
@@ -29,12 +29,21 @@ export function DocumentUpload({
   typeName,
   hasExpiry,
   secondary,
+  label,
+  variant,
+  onDone,
 }: {
   userId: string;
   typeCode: string;
   typeName: string;
   hasExpiry: boolean;
   secondary?: boolean;
+  /** Text of the button that opens the sheet (defaults to « Ajouter le document »). */
+  label?: string;
+  /** Look of that button (defaults to the main action, or the quiet one when `secondary`). */
+  variant?: ButtonVariant;
+  /** Called when the sheet closes after a file went through. */
+  onDone?: () => void;
 }) {
   const { t } = useI18n();
   const d = t.pro.documents;
@@ -54,6 +63,7 @@ export function DocumentUpload({
     setStage("idle");
     setError(null);
     router.refresh();
+    if (stage === "done") onDone?.();
   };
 
   const pick = (candidate: File | undefined) => {
@@ -124,16 +134,16 @@ export function DocumentUpload({
 
   return (
     <>
-      <Button variant={secondary ? "secondary" : "primary"} size="sm" icon={Plus} onClick={() => setOpen(true)} data-testid={`upload-${typeCode}`}>
-        {secondary ? d.uploadAnother : d.upload}
+      <Button variant={variant ?? (secondary ? "secondary" : "primary")} size="sm" icon={Plus} onClick={() => setOpen(true)} data-testid={`upload-${typeCode}`}>
+        {label ?? (secondary ? d.uploadAnother : d.upload)}
       </Button>
       <Sheet open={open} onClose={close} title={typeName} description={d.fileHint} closeLabel={t.common.actions.close}>
         {stage === "idle" || (stage === "failed" && error === "upload_failed") ? (
           <div className="space-y-4 pt-2">
             <label
               className={clsx(
-                "flex cursor-pointer flex-col items-center justify-center rounded-[22px] border-2 border-dashed px-5 py-8 text-center transition",
-                file ? "border-ink bg-sand" : "border-line2 hover:border-ink",
+                "flex cursor-pointer flex-col items-center justify-center rounded-[22px] border border-dashed px-5 py-8 text-center transition",
+                file ? "border-volt bg-volt-soft" : "border-line2 hover:border-ink",
               )}
             >
               <input
@@ -143,7 +153,7 @@ export function DocumentUpload({
                 onChange={(event) => pick(event.target.files?.[0])}
                 data-testid="document-file"
               />
-              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-paper text-ink shadow-card">
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sand2 text-ink">
                 <FileUp size={20} aria-hidden />
               </span>
               <span className="mt-3 max-w-full truncate text-[15px] font-semibold text-ink">{file ? file.name : d.chooseFile}</span>
@@ -179,7 +189,7 @@ export function DocumentUpload({
                       <span
                         className={clsx(
                           "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
-                          done ? "bg-ink text-paper" : isCurrent ? "bg-gold-soft text-gold-ink" : "bg-sand text-faint",
+                          done ? "bg-volt text-black" : isCurrent ? "bg-volt-soft text-volt" : "bg-sand2 text-faint",
                         )}
                       >
                         {done ? <Check size={16} strokeWidth={3} aria-hidden /> : isCurrent ? <LoaderCircle size={16} className="animate-spin" aria-hidden /> : null}

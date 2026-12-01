@@ -1,7 +1,11 @@
 /**
- * Demo content for V2: sports clubs, street workout spots and sports events.
+ * Demo content of the map: sports clubs, street workout spots, sports events, and the
+ * partner layer (partner gyms, studios, shops and a training school, plus a few shops
+ * that are merely listed).
  *
  * Everything here is fictional, flagged `is_demo` and shown with the "Démo" label.
+ * No real brand is ever presented as a BoldUP partner: partner names, offers and phone
+ * numbers are invented (the numbers are in the 01 99 00 range, reserved for fiction).
  * Places are positioned around real towns and parks of the launch area so the map
  * looks like the real thing; dates are computed from the day the seed runs, so the
  * events section is never empty.
@@ -127,6 +131,209 @@ const CLUBS: ClubSeed[] = [
     address: "Parc interdépartemental des sports",
     description:
       "Triathlon et duathlon, du format découverte au longue distance. Trois entraînements de natation, deux de course à pied et une sortie vélo par semaine.",
+  },
+];
+
+/** What makes a place a partner on the map: its monogram, its offer, and what a member needs to go there. */
+type PartnerInfo = { brand: string; offer: string | null; hours: string; phone: string | null };
+
+/** Two of the clubs above are partners (same rows, same slugs: the clubs listing still counts ten). */
+const PARTNER_CLUBS: Record<string, PartnerInfo> = {
+  "boxing-club-du-lac": { brand: "BL", offer: "Séance d'essai offerte", hours: "Lun, mer, ven 18 h-21 h · Sam 10 h-12 h", phone: "01 99 00 31 08" },
+  "team-cross-94": { brand: "TC", offer: "−15 % sur l'adhésion annuelle", hours: "Lun-Ven 7 h-21 h · Sam 9 h-13 h", phone: "01 99 00 64 17" },
+};
+
+/**
+ * Demo venues created by the main seed (`scripts/seed.ts`) that the map completes, when
+ * they exist: the partner gym gets its monogram and its offer.
+ */
+const PARTNER_EXTRAS: Record<string, Partial<PartnerInfo>> = {
+  "atelier-boxe-creteil-demo": { brand: "AB", offer: "−15 % sur le premier mois", hours: "Lun-Ven 7 h-22 h · Sam 9 h-18 h", phone: "01 99 00 12 45" },
+  "studio-marne-demo": { hours: "Lun-Sam 9 h-20 h" },
+};
+
+type PlaceSeed = {
+  slug: string;
+  name: string;
+  category: "gym" | "studio" | "shop" | "school";
+  city: string;
+  lat: number;
+  lng: number;
+  address: string;
+  description: string;
+  sports: string[];
+  facilities: string[];
+  /** A licensed demo image served from `public/demo/places/` (credits in docs/CREDITS.md). */
+  photo?: string;
+  hours?: string;
+  partner?: PartnerInfo;
+};
+
+/** Fictional partners: gyms, a studio, shops and a training school. */
+const PARTNER_PLACES: PlaceSeed[] = [
+  {
+    slug: "halle-athletique-creteil-demo",
+    name: "La Halle Athlétique",
+    category: "gym",
+    city: "Créteil",
+    lat: 48.7779,
+    lng: 2.4752,
+    address: "18 avenue du Général-de-Gaulle",
+    description:
+      "Grande salle de musculation et de cross-training : plateau de charges libres, cages, zone de cardio et cours collectifs matin, midi et soir. Les coachs BoldUP y disposent de créneaux réservés.",
+    sports: ["musculation", "fitness", "cross-training"],
+    facilities: ["Plateau de charges libres", "Zone cardio", "Cours collectifs", "Vestiaires et douches", "parking"],
+    photo: "/demo/places/kettlebell.jpg",
+    partner: { brand: "HA", offer: "−20 % sur l'abonnement", hours: "Lun-Ven 6 h-23 h · Sam-Dim 8 h-20 h", phone: "01 99 00 41 20" },
+  },
+  {
+    slug: "fabrique-du-mouvement-saint-maur-demo",
+    name: "La Fabrique du Mouvement",
+    category: "studio",
+    city: "Saint-Maur-des-Fossés",
+    lat: 48.8009,
+    lng: 2.4972,
+    address: "7 rue de la Varenne",
+    description: "Studio de yoga, de Pilates et de mobilité, en petits groupes de dix. Cours du matin avant le travail, créneaux du midi et ateliers du week-end.",
+    sports: ["yoga", "pilates", "remise-en-forme"],
+    facilities: ["Parquet", "Tapis et accessoires fournis", "Petits groupes", "Vestiaires", "accessible"],
+    photo: "/demo/places/pilates.jpg",
+    partner: { brand: "FM", offer: "Première séance offerte", hours: "Lun-Sam 8 h-21 h", phone: "01 99 00 27 54" },
+  },
+  {
+    slug: "bloc-b-performance-vitry-demo",
+    name: "Bloc B Performance",
+    category: "gym",
+    city: "Vitry-sur-Seine",
+    lat: 48.7897,
+    lng: 2.3992,
+    address: "Zone d'activités des Ardoines",
+    description: "Box de cross-training et de préparation physique : rigs, traîneaux, piste de sprint de 30 mètres. Séances encadrées et accès libre pour les membres.",
+    sports: ["cross-training", "preparation-physique", "musculation"],
+    facilities: ["Rigs et haltérophilie", "Piste de sprint", "Séances encadrées", "Vestiaires", "parking"],
+    partner: { brand: "BB", offer: "−15 % sur le carnet de 10 séances", hours: "7 j/7 · 6 h-22 h", phone: "01 99 00 58 03" },
+  },
+  {
+    slug: "foulee-verte-maisons-alfort-demo",
+    name: "Foulée Verte",
+    category: "shop",
+    city: "Maisons-Alfort",
+    lat: 48.8052,
+    lng: 2.4331,
+    address: "32 avenue du Général-Leclerc",
+    description: "Boutique de course à pied : chaussures, textile et nutrition. Analyse de la foulée sur tapis et conseils pour préparer un 10 km, un semi ou un trail.",
+    sports: ["running"],
+    facilities: ["Analyse de la foulée", "Essai sur tapis", "Textile et nutrition", "Retrait de dossards"],
+    photo: "/demo/places/running.jpg",
+    partner: { brand: "FV", offer: "−10 % sur les chaussures de running", hours: "Mar-Sam 10 h-19 h", phone: "01 99 00 73 36" },
+  },
+  {
+    slug: "comptoir-du-ring-creteil-demo",
+    name: "Le Comptoir du Ring",
+    category: "shop",
+    city: "Créteil",
+    lat: 48.7686,
+    lng: 2.4655,
+    address: "5 rue du Port",
+    description: "Tout pour les sports de combat : gants, protections, sacs de frappe et tenues. Essai des gants sur place et conseils de taille pour les débutants.",
+    sports: ["boxe"],
+    facilities: ["Gants et protections", "Sacs de frappe", "Essai sur place", "Tenues de club"],
+    photo: "/demo/places/boxing-gloves.jpg",
+    partner: { brand: "CR", offer: "−15 % sur les gants et protections", hours: "Lun-Sam 10 h-19 h 30", phone: "01 99 00 85 62" },
+  },
+  {
+    slug: "nutri-atelier-saint-maur-demo",
+    name: "Nutri Atelier",
+    category: "shop",
+    city: "Saint-Maur-des-Fossés",
+    lat: 48.7936,
+    lng: 2.5031,
+    address: "11 avenue Foch",
+    description: "Nutrition sportive et épicerie saine : protéines, boissons de l'effort, encas. Un conseiller aide à composer une routine selon l'objectif.",
+    sports: [],
+    facilities: ["Nutrition sportive", "Conseil personnalisé", "Dégustation", "Retrait en magasin"],
+    partner: { brand: "NA", offer: "−20 % sur la première commande", hours: "Mar-Sam 10 h-19 h · Dim 10 h-13 h", phone: "01 99 00 19 77" },
+  },
+  {
+    slug: "institut-forme-et-sport-creteil-demo",
+    name: "Institut Forme & Sport",
+    category: "school",
+    city: "Créteil",
+    lat: 48.7893,
+    lng: 2.4601,
+    address: "Campus de l'Échat",
+    description: "École de formation aux métiers du coaching sportif : BPJEPS, préparation physique et spécialisations. Plusieurs coachs de la plateforme y ont été formés.",
+    sports: [],
+    facilities: ["Formations diplômantes", "Plateau technique", "Alternance", "accessible"],
+    partner: { brand: "IFS", offer: null, hours: "Lun-Ven 9 h-18 h", phone: "01 99 00 46 90" },
+  },
+];
+
+/** Fictional shops that are simply listed: no partnership, no offer, a small grey pin. */
+const LISTED_SHOPS: PlaceSeed[] = [
+  {
+    slug: "atelier-deux-roues-alfortville-demo",
+    name: "L'Atelier Deux Roues",
+    category: "shop",
+    city: "Alfortville",
+    lat: 48.7998,
+    lng: 2.4197,
+    address: "Rue Paul-Vaillant-Couturier",
+    description: "Vélos de route et de ville, atelier de réparation et réglage de la position.",
+    sports: [],
+    facilities: ["Atelier de réparation", "Étude posturale"],
+    hours: "Mar-Sam 9 h 30-19 h",
+  },
+  {
+    slug: "vestiaire-du-coureur-vincennes-demo",
+    name: "Le Vestiaire du Coureur",
+    category: "shop",
+    city: "Vincennes",
+    lat: 48.8462,
+    lng: 2.4391,
+    address: "Rue de Fontenay",
+    description: "Chaussures et textile de course à pied, à deux pas du bois.",
+    sports: ["running"],
+    facilities: ["Chaussures de running", "Textile"],
+    hours: "Lun-Sam 10 h-19 h",
+  },
+  {
+    slug: "grimpe-et-glisse-joinville-demo",
+    name: "Grimpe & Glisse",
+    category: "shop",
+    city: "Joinville-le-Pont",
+    lat: 48.8204,
+    lng: 2.4702,
+    address: "Quai de la Marne",
+    description: "Matériel d'escalade, de paddle et de sports de pleine nature.",
+    sports: [],
+    facilities: ["Escalade", "Sports nautiques", "Location"],
+  },
+  {
+    slug: "maison-raquette-choisy-demo",
+    name: "Maison Raquette",
+    category: "shop",
+    city: "Choisy-le-Roi",
+    lat: 48.7652,
+    lng: 2.4099,
+    address: "Avenue Jean-Jaurès",
+    description: "Tennis, padel et badminton : raquettes, cordage minute et chaussures.",
+    sports: [],
+    facilities: ["Cordage", "Raquettes d'essai"],
+    hours: "Mar-Sam 10 h-19 h",
+  },
+  {
+    slug: "sport-et-compagnie-champigny-demo",
+    name: "Sport & Compagnie",
+    category: "shop",
+    city: "Champigny-sur-Marne",
+    lat: 48.8163,
+    lng: 2.5118,
+    address: "Avenue Roger-Salengro",
+    description: "Magasin de sport généraliste : fitness, sports collectifs, natation et randonnée.",
+    sports: [],
+    facilities: ["Fitness", "Sports collectifs", "Natation"],
+    hours: "Lun-Sam 9 h 30-19 h 30",
   },
 ];
 
@@ -538,12 +745,31 @@ const EVENTS: EventSeed[] = [
   },
 ];
 
-export async function seedPlacesAndEvents(db: DB): Promise<{ clubs: number; spots: number; events: number }> {
+const partnerColumns = (partner: PartnerInfo | undefined) =>
+  partner
+    ? { partner_status: "partner" as const, brand_initials: partner.brand, partner_offer: partner.offer, opening_hours: partner.hours, phone: partner.phone }
+    : { partner_status: "listed" as const };
+
+export async function seedPlacesAndEvents(db: DB): Promise<{ clubs: number; spots: number; events: number; partners: number; shops: number }> {
   const check = (label: string, error: { message: string } | null) => {
     if (error) throw new Error(`${label}: ${error.message}`);
   };
 
+  const places = [...PARTNER_PLACES, ...LISTED_SHOPS];
   check("delete demo clubs and spots", (await db.from("venues").delete().eq("is_demo", true).in("category", ["club", "street_workout"])).error);
+  check(
+    "delete demo partners and shops",
+    (
+      await db
+        .from("venues")
+        .delete()
+        .eq("is_demo", true)
+        .in(
+          "slug",
+          places.map((place) => place.slug),
+        )
+    ).error,
+  );
   check("delete demo events", (await db.from("events").delete().eq("is_demo", true)).error);
 
   const clubs = CLUBS.map((club) => {
@@ -562,9 +788,42 @@ export async function seedPlacesAndEvents(db: DB): Promise<{ clubs: number; spot
       facilities: club.facilities,
       source: "demo",
       is_demo: true,
+      ...partnerColumns(PARTNER_CLUBS[club.slug]),
     };
   });
   check("clubs", (await db.from("venues").insert(clubs)).error);
+
+  // partner gyms, studio, shops and school, then the shops that are merely listed
+  const rows = places.map((place) => ({
+    slug: place.slug,
+    name: place.name,
+    category: place.category,
+    description: place.description,
+    address: place.address,
+    postal_code: findCommune(place.city)?.postcode ?? null,
+    city: place.city,
+    lat: place.lat,
+    lng: place.lng,
+    sports: place.sports,
+    facilities: place.facilities,
+    photo_path: place.photo ?? null,
+    opening_hours: place.hours ?? null,
+    source: "demo",
+    is_demo: true,
+    ...partnerColumns(place.partner),
+  }));
+  check("partners and shops", (await db.from("venues").insert(rows)).error);
+
+  // demo venues created by the main seed: completed when they are there (a no-op otherwise)
+  for (const [slug, extra] of Object.entries(PARTNER_EXTRAS)) {
+    const patch = {
+      ...(extra.brand ? { brand_initials: extra.brand } : {}),
+      ...(extra.offer ? { partner_offer: extra.offer } : {}),
+      ...(extra.hours ? { opening_hours: extra.hours } : {}),
+      ...(extra.phone ? { phone: extra.phone } : {}),
+    };
+    check(`complete ${slug}`, (await db.from("venues").update(patch).eq("slug", slug).eq("is_demo", true)).error);
+  }
 
   const spots = SPOTS.map((spot) => ({
     slug: spot.slug,
@@ -613,5 +872,5 @@ export async function seedPlacesAndEvents(db: DB): Promise<{ clubs: number; spot
   });
   check("events", (await db.from("events").insert(events)).error);
 
-  return { clubs: clubs.length, spots: spots.length, events: events.length };
+  return { clubs: clubs.length, spots: spots.length, events: events.length, partners: PARTNER_PLACES.length + Object.keys(PARTNER_CLUBS).length, shops: LISTED_SHOPS.length };
 }

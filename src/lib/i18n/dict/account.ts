@@ -4,7 +4,7 @@ import { dict } from "../define";
 export const account = dict(
   {
     auth: {
-      signupTitle: "Bienvenue sur Bold Up",
+      signupTitle: "Bienvenue sur BoldUP",
       signupText: "Créez votre compte en moins d'une minute.",
       roleQuestion: "Vous êtes…",
       roleCustomer: "Je cherche un coach",
@@ -33,7 +33,7 @@ export const account = dict(
       haveAccount: "Déjà un compte ?",
       noAccount: "Pas encore de compte ?",
       loginTitle: "Content de vous revoir",
-      loginText: "Connectez-vous à votre compte Bold Up.",
+      loginText: "Connectez-vous à votre compte BoldUP.",
       login: "Se connecter",
       forgot: "Mot de passe oublié ?",
       magicLink: "Recevoir un lien de connexion par e-mail",
@@ -50,7 +50,7 @@ export const account = dict(
       resetDone: "Mot de passe mis à jour.",
       linkExpired: "Ce lien n'est plus valide. Demandez-en un nouveau.",
       sideTitleCoach: "Votre profil. Vos règles. Vos clients.",
-      sideTextCoach: "Bold Up donne aux coachs indépendants une vitrine professionnelle et des demandes de séance, en toute simplicité.",
+      sideTextCoach: "BoldUP donne aux coachs indépendants une vitrine professionnelle et des demandes de séance, en toute simplicité.",
       sideTitleCustomer: "Le bon coach, près de chez vous.",
       sideTextCustomer: "Des professionnels vérifiés, des tarifs clairs, une demande de séance en quelques clics.",
       becomeTitle: "Passer en compte coach",
@@ -138,7 +138,7 @@ export const account = dict(
   },
   {
     auth: {
-      signupTitle: "Welcome to Bold Up",
+      signupTitle: "Welcome to BoldUP",
       signupText: "Create your account in under a minute.",
       roleQuestion: "You are…",
       roleCustomer: "I'm looking for a coach",
@@ -167,7 +167,7 @@ export const account = dict(
       haveAccount: "Already have an account?",
       noAccount: "No account yet?",
       loginTitle: "Good to see you again",
-      loginText: "Log in to your Bold Up account.",
+      loginText: "Log in to your BoldUP account.",
       login: "Log in",
       forgot: "Forgot your password?",
       magicLink: "Email me a sign-in link",
@@ -184,7 +184,7 @@ export const account = dict(
       resetDone: "Password updated.",
       linkExpired: "This link is no longer valid. Please request a new one.",
       sideTitleCoach: "Your profile. Your rules. Your clients.",
-      sideTextCoach: "Bold Up gives independent coaches a professional showcase and session requests, the simple way.",
+      sideTextCoach: "BoldUP gives independent coaches a professional showcase and session requests, the simple way.",
       sideTitleCustomer: "The right coach, close to home.",
       sideTextCustomer: "Verified professionals, clear prices, and a session request in a few clicks.",
       becomeTitle: "Switch to a coach account",

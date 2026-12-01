@@ -1,106 +1,108 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { clsx } from "clsx";
-import { CalendarDays, CalendarOff } from "lucide-react";
-import { BookingsCalendar, type CalendarSession } from "@/components/calendar/bookings-calendar";
+import { ArrowRight, CalendarOff } from "lucide-react";
+import { Agenda, type AgendaSession } from "@/components/pro/agenda";
 import { AvailabilityEditor } from "@/components/pro/availability-editor";
 import { DeleteButton } from "@/components/pro/delete-button";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
-import { Badge } from "@/components/ui/badge";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
-import { Card, EmptyState, PageHeader } from "@/components/ui/misc";
+import { SegmentedControl } from "@/components/ui/segmented";
 import { addDayOffAction, deleteDayOffAction, saveBookingSettingsAction } from "@/lib/actions/pro";
 import { requireCoach } from "@/lib/auth/session";
+import { parseCalendarView, parseDateKey } from "@/lib/calendar";
 import { listBookings } from "@/lib/data/bookings";
-import { getOwnCoach, listDaysOff } from "@/lib/data/pro";
-import { bookingAnchor, parseCalendarView, parseDateKey } from "@/lib/calendar";
+import { getOwnCoach, listBlocks, listDaysOff } from "@/lib/data/pro";
 import { formatDateKey, formatDuration, parisDateKey } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getI18n();
-  return { title: t.pro.agenda.title };
+  return { title: t.pro.planning.title };
 }
 
 export default async function ProAgendaPage({ searchParams }: { searchParams: Promise<{ vue?: string; semaine?: string; cal?: string; date?: string }> }) {
   const user = await requireCoach("/pro/agenda");
-  const [params, { t, locale }, coach, bookings, daysOff] = await Promise.all([
+  const [params, { t, locale }, coach, bookings, daysOff, blocks] = await Promise.all([
     searchParams,
     getI18n(),
     getOwnCoach(user.id),
     listBookings("coach", user.id),
     listDaysOff(user.id),
+    listBlocks(user.id),
   ]);
   if (!coach) return null;
   const a = t.pro.agenda;
+  const p = t.pro.planning;
   const view = params.vue === "disponibilites" ? "availability" : "sessions";
-  const todayKey = parisDateKey(new Date());
   const now = new Date();
+  const todayKey = parisDateKey(now);
 
-  // Sessions that took or will take place. Each one points to its card in "Demandes",
-  // on the tab where that page files it.
-  const sessions: CalendarSession[] = bookings
+  // Sessions that took or will take place, and the requests waiting for an answer.
+  const sessions: AgendaSession[] = bookings
     .filter((booking) => booking.status === "requested" || booking.status === "accepted" || booking.status === "completed")
-    .map((booking) => {
-      const pending = booking.status === "requested" && new Date(booking.starts_at) > now;
-      const confirmed = booking.status === "accepted" && new Date(booking.ends_at) > now;
-      const tabOfCard = pending ? "" : confirmed ? "?vue=confirmees" : "?vue=historique";
-      return {
-        id: booking.id,
-        startsAt: booking.starts_at,
-        endsAt: booking.ends_at,
-        durationMin: booking.duration_min,
-        status: booking.status,
-        expired: booking.status === "requested" && !pending,
-        title: booking.customer.name,
-        subtitle: booking.service_name,
-        location: t.common.locations[booking.location_kind],
-        href: `/pro/demandes${tabOfCard}#${bookingAnchor(booking.id)}`,
-        hrefLabel: pending ? t.calendar.sessions.seeRequest : t.calendar.sessions.seeRequests,
-      };
-    });
-
-  const tabClass = (active: boolean) =>
-    clsx("press inline-flex h-10 items-center rounded-full px-5 text-[14px] font-semibold", active ? "bg-ink text-paper" : "text-muted hover:text-ink");
+    .map((booking) => ({
+      id: booking.id,
+      startsAt: booking.starts_at,
+      endsAt: booking.ends_at,
+      durationMin: booking.duration_min,
+      priceCents: booking.price_cents,
+      status: booking.status as AgendaSession["status"],
+      expired: booking.status === "requested" && new Date(booking.starts_at) <= now,
+      customerId: booking.customer.id,
+      customerName: booking.customer.name,
+      service: booking.service_name,
+      location: t.common.locations[booking.location_kind],
+      message: booking.message,
+    }));
 
   return (
-    <div className="space-y-6">
-      <PageHeader title={a.title} text={a.text} />
-      <div className="inline-flex rounded-full border border-line bg-paper p-1" role="tablist">
-        <Link href="/pro/agenda" role="tab" aria-selected={view === "sessions"} className={tabClass(view === "sessions")}>
-          {a.tabSessions}
-        </Link>
-        <Link href="/pro/agenda?vue=disponibilites" role="tab" aria-selected={view === "availability"} className={tabClass(view === "availability")} data-testid="tab-availability">
-          {a.tabAvailability}
-        </Link>
-      </div>
+    <div>
+      <h1 className="display text-[36px] text-ink md:text-[54px]">{p.title}</h1>
+      <p className="mt-2.5 max-w-xl text-[15px] leading-relaxed text-muted">{p.text}</p>
+      <SegmentedControl
+        className="mt-6 w-full sm:w-[340px]"
+        label={p.tabsLabel}
+        value={view}
+        options={[
+          { value: "sessions", label: a.tabSessions, href: "/pro/agenda", testId: "tab-sessions" },
+          { value: "availability", label: a.tabAvailability, href: "/pro/agenda?vue=disponibilites", testId: "tab-availability" },
+        ]}
+      />
 
       {view === "sessions" ? (
-        <>
-          {/* day / week / month; `?semaine=` (links from before the calendar) still opens that week */}
-          <BookingsCalendar
-            sessions={sessions}
+        <div className="mt-7">
+          {/* `?semaine=` (links from before the calendar) still opens that week */}
+          <Agenda
             today={todayKey}
+            nowIso={now.toISOString()}
+            sessions={sessions}
+            blocks={blocks}
+            daysOff={daysOff.map((item) => ({ from: item.starts_on, to: item.ends_on }))}
+            rules={coach.availability_rules.map((rule) => ({ weekday: rule.weekday, start_time: rule.start_time, end_time: rule.end_time }))}
+            policy={{ freeHours: coach.cancel_free_hours, feePct: coach.cancel_fee_pct }}
             initialView={parseCalendarView(params.cal)}
             initialDate={parseDateKey(params.date) ?? parseDateKey(params.semaine)}
-            daysOff={daysOff.map((item) => ({ from: item.starts_on, to: item.ends_on }))}
-            pendingLabel={a.pending}
-            sessionTestId="agenda-session"
           />
-          {sessions.length === 0 ? <EmptyState icon={CalendarDays} title={a.empty} text={a.emptyText} /> : null}
-        </>
+        </div>
       ) : (
-        <div className="space-y-5">
-          <Card id="disponibilites" className="p-5 md:p-8">
-            <h2 className="display text-[22px] text-ink md:text-[26px]">{a.availabilityTitle}</h2>
+        <div className="mt-9 space-y-14">
+          <section id="disponibilites" className="scroll-mt-28">
+            <h2 className="display text-[24px] text-ink md:text-[28px]">{a.availabilityTitle}</h2>
             <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-muted">{a.availabilityText}</p>
-            <div className="mt-4">
+            <div className="mt-3">
               <AvailabilityEditor initial={coach.availability_rules} />
             </div>
-          </Card>
+            <p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px] leading-relaxed text-muted">
+              {p.hourBlocksHint}
+              <Link href="/pro/agenda" className="inline-flex items-center gap-1 font-semibold text-ink underline-offset-4 hover:underline">
+                {p.hourBlocksLink}
+                <ArrowRight size={14} aria-hidden />
+              </Link>
+            </p>
+          </section>
 
-          <Card className="p-5 md:p-8">
-            <h2 className="display text-[22px] text-ink md:text-[26px]">{a.settingsTitle}</h2>
+          <section className="border-t border-line pt-10">
+            <h2 className="display text-[24px] text-ink md:text-[28px]">{a.settingsTitle}</h2>
             <ActionForm action={saveBookingSettingsAction} className="mt-5 max-w-xl space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={a.slotStep}>
@@ -125,19 +127,19 @@ export default async function ProAgendaPage({ searchParams }: { searchParams: Pr
                 </Field>
               </div>
               <Switch name="accepting_bookings" defaultChecked={coach.accepting_bookings} label={a.accepting} description={a.acceptingText} />
-              <SubmitButton>{t.common.actions.save}</SubmitButton>
+              <SubmitButton variant="secondary">{t.common.actions.save}</SubmitButton>
             </ActionForm>
-          </Card>
+          </section>
 
-          <Card className="p-5 md:p-8">
-            <h2 className="display text-[22px] text-ink md:text-[26px]">{a.daysOffTitle}</h2>
+          <section className="border-t border-line pt-10">
+            <h2 className="display text-[24px] text-ink md:text-[28px]">{a.daysOffTitle}</h2>
             <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-muted">{a.daysOffText}</p>
             {daysOff.length === 0 ? (
-              <p className="mt-5 rounded-2xl bg-sand px-4 py-3.5 text-[14px] text-muted">{a.dayOffEmpty}</p>
+              <p className="mt-5 text-[14.5px] text-muted">{a.dayOffEmpty}</p>
             ) : (
-              <ul className="mt-5 space-y-2">
+              <ul className="mt-4 divide-y divide-line border-y border-line">
                 {daysOff.map((item) => (
-                  <li key={item.id} className="flex items-center gap-3 rounded-2xl border border-line px-4 py-3" data-testid="day-off">
+                  <li key={item.id} className="flex items-center gap-3 py-3.5" data-testid="day-off">
                     <CalendarOff size={18} aria-hidden className="shrink-0 text-muted" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[14.5px] font-medium capitalize-first text-ink">
@@ -146,17 +148,13 @@ export default async function ProAgendaPage({ searchParams }: { searchParams: Pr
                       </p>
                       {item.reason ? <p className="text-[13px] text-muted">{item.reason}</p> : null}
                     </div>
-                    {item.ends_on < todayKey ? (
-                      <Badge tone="neutral" size="sm">
-                        {t.account.bookings.past}
-                      </Badge>
-                    ) : null}
+                    {item.ends_on < todayKey ? <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">{t.account.bookings.past}</span> : null}
                     <DeleteButton action={deleteDayOffAction} id={item.id} label={t.common.actions.delete} success={a.dayOffDeleted} />
                   </li>
                 ))}
               </ul>
             )}
-            <ActionForm action={addDayOffAction} resetOnSuccess className="mt-5 grid gap-4 rounded-[22px] bg-sand p-4 sm:grid-cols-[1fr_1fr] md:grid-cols-[1fr_1fr_1.4fr_auto] md:items-end md:p-5">
+            <ActionForm action={addDayOffAction} resetOnSuccess className="mt-6 grid gap-4 sm:grid-cols-2 md:grid-cols-[1fr_1fr_1.4fr_auto] md:items-end">
               <Field label={a.dayOffFrom}>
                 <Input name="starts_on" type="date" required min={todayKey} />
               </Field>
@@ -170,7 +168,7 @@ export default async function ProAgendaPage({ searchParams }: { searchParams: Pr
                 {a.dayOffAdd}
               </SubmitButton>
             </ActionForm>
-          </Card>
+          </section>
         </div>
       )}
     </div>

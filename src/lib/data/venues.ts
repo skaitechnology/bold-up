@@ -8,7 +8,7 @@ export const listPublicVenues = cache(async (): Promise<VenueCard[]> => {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("venues")
-    .select("id, slug, name, category, address, postal_code, city, lat, lng, partner_status, claim_status, is_demo, source, photo_path, sports, facilities, is_free, always_open")
+    .select("id, slug, name, category, address, postal_code, city, lat, lng, partner_status, claim_status, is_demo, source, photo_path, sports, facilities, is_free, always_open, partner_offer, brand_initials, opening_hours, phone, website, description")
     .eq("is_published", true)
     .order("name");
   if (error) throw new Error(`listPublicVenues: ${error.message}`);
@@ -31,6 +31,12 @@ export const listPublicVenues = cache(async (): Promise<VenueCard[]> => {
     facilities: row.facilities,
     isFree: row.is_free,
     alwaysOpen: row.always_open,
+    partnerOffer: row.partner_offer,
+    brandInitials: row.brand_initials,
+    openingHours: row.opening_hours,
+    phone: row.phone,
+    website: row.website,
+    description: row.description || null,
     distanceKm: null,
   }));
 });
