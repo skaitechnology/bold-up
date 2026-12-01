@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 — Noir / Volt (2026-11-30, not released)
+## 0.3.0 — Noir / Volt (2026-11-30, live on https://bold-up.vercel.app since 2026-12-01)
 
 A complete redesign of BoldUP from the client's brief of 2026-11-30 (the official logo mark and two HTML prototypes, one for athletes and one for coaches). Full description (in French): [docs/NOIR_VOLT.md](docs/NOIR_VOLT.md).
 

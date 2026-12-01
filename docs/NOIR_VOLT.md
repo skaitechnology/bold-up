@@ -4,7 +4,7 @@ Noir / Volt est la refonte complète de BoldUP demandée par le client le 30 nov
 
 Ce document décrit ce qui a été demandé, ce qui est livré écran par écran, ce qui est réel et ce qui est une démonstration, où trouver chaque chose dans l'application et dans le code, comment le vérifier, et ce qu'il faudrait faire pour le mettre en ligne.
 
-**État au 30 novembre 2026.** Le travail est sur la branche `noir-volt`, en local uniquement. Rien n'a été déployé, la branche n'a pas été publiée sur le dépôt distant, aucune migration n'a été appliquée à la base de production. La production (`main`, https://bold-up.vercel.app) n'a pas été touchée : elle fait toujours tourner la V2 (voir [V2.md](V2.md)).
+**État au 1er décembre 2026 : cette version est en ligne sur https://bold-up.vercel.app.** Le code est celui de la branche `noir-volt` (commit `3864243`, publiée sur le dépôt distant). Les six migrations `20261130*` ont été appliquées à la base de production, et les lieux de démonstration (clubs, spots, évènements, 9 lieux partenaires fictifs, 5 boutiques) y ont été recréés avec `db:seed:places`. Les comptes existants et leurs mots de passe n'ont pas changé. Le scénario complet de démonstration (`db:seed`) n'a **pas** été relancé en production : les coachs de démonstration en ligne n'ont donc pas encore les nouveaux contenus (palmarès, langues, badge SAP, historique de revenus). La branche `main` contient toujours la version précédente.
 
 L'interface est en français par défaut ; l'anglais reste disponible depuis le sélecteur FR / EN. La marque s'écrit **BoldUP** (et **BoldUP Pro** côté coachs).
 
@@ -234,7 +234,7 @@ Comptes de démonstration (les mots de passe sont écrits par le seed dans `.dem
 
 ## 8. Mise en ligne
 
-**Elle n'a pas été faite.** Ni les migrations, ni les données, ni le code de cette version ne sont en production. Ce qui suit est la marche à suivre le jour où elle sera décidée, adaptée de celle de la V2.
+**Elle a été faite le 1er décembre 2026**, dans cet ordre : construction du déploiement de production sans bascule du domaine (`vercel deploy --prod --skip-domain`), application des migrations (`db:push`), bascule du domaine (`vercel promote`), puis `db:seed:places`. Les pages coachs de l'ancienne version ont été indisponibles une quinzaine de secondes entre les migrations et la bascule. Vérifié ensuite sans connexion : toutes les pages publiques répondent, la carte affiche portraits, partenaires et bulles, la fiche s'ouvre, le profil coach et le calendrier de réservation s'affichent, aucune erreur dans la console. Les parcours connectés n'ont pas été rejoués sur la production. Ce qui suit reste la marche à suivre pour un prochain déploiement.
 
 ```bash
 npx vercel env pull .env.production.local --environment=production
@@ -250,7 +250,7 @@ Trois différences avec la mise en ligne de la V2, à lire avant de lancer quoi 
 2. **Un retour arrière du code demande un retour arrière de la base** : rendre la lecture des deux tables, supprimer les quatre vues et rétablir `request_booking` (la procédure est en tête de `20261130100300_noir_volt_privacy.sql`). Les cinq autres migrations peuvent rester.
 3. **`db:seed:places` ne remplit pas les profils des coachs.** Il ne touche ni aux comptes ni aux mots de passe. Les coachs de démonstration déjà en production garderaient donc des rubriques vides (langues, palmarès, spécialités), le plan et la politique d'annulation par défaut, pas de badge SAP, et aucun des six mois de séances qui alimentent l'écran des revenus. Pour obtenir le scénario complet il faut `npm run db:seed -- --allow-remote`, qui **supprime et recrée tous les comptes de démonstration** ; leurs mots de passe ne restent les mêmes que si le fichier `.demo-credentials.json` de la machine contient encore ceux de la production (ou si `DEMO_PASSWORD_COACH`, `_CUSTOMER`, `_ADMIN` sont fournis). C'est une décision à prendre avant la mise en ligne.
 
-Publier la branche sur le dépôt distant crée un déploiement de prévisualisation Vercel. La base à laquelle il se connecte n'a pas été vérifiée : à contrôler avant de pousser.
+La branche est publiée sur le dépôt distant. Si Vercel crée des déploiements de prévisualisation pour les branches, la base à laquelle ils se connectent n'a pas été vérifiée.
 
 Après le déploiement, vérifier sur l'adresse publique : l'accueil et l'écran d'ouverture, `/coachs` (résultats et repères), un profil de coach, `/carte` (portraits, partenaires, fiche), la connexion d'un coach et `/pro`, la connexion d'un administrateur et la file de validation. Puis les parcours connectés de la liste [DEPLOYMENT.md](DEPLOYMENT.md).
 
