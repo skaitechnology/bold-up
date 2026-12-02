@@ -31,7 +31,7 @@ export default async function FavoritesPage() {
         </div>
         {coaches.length > 0 ? (
           <div className="shrink-0">
-            <ButtonLink href="/coachs" variant="secondary" icon={Search}>
+            <ButtonLink href="/recherche" variant="secondary" icon={Search}>
               {t.account.bookings.findCoach}
             </ButtonLink>
           </div>
@@ -46,7 +46,7 @@ export default async function FavoritesPage() {
           <h2 className="display mt-6 max-w-[16ch] text-[30px] text-ink md:text-[40px]">{f.empty}</h2>
           <p className="mt-3 max-w-md text-[15px] leading-relaxed text-muted">{f.emptyText}</p>
           <div className="mt-7">
-            <ButtonLink href="/coachs" size="lg" iconRight={ArrowRight}>
+            <ButtonLink href="/recherche" size="lg" iconRight={ArrowRight}>
               {t.account.bookings.findCoach}
             </ButtonLink>
           </div>

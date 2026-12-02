@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { ExploreMap } from "@/components/explore/explore-map";
-import { listPublicCoaches, listSports } from "@/lib/data/coaches";
-import { listPublicEvents } from "@/lib/data/events";
+import type { Commune } from "@/lib/communes";
+import { assignTowns, communeAt, communeByCode } from "@/lib/communes-server";
+import { listSports } from "@/lib/data/coaches";
 import { listPublicVenues } from "@/lib/data/venues";
-import { PARTNERS_PARAM, parseLayer } from "@/lib/explore";
-import { parisDateKey } from "@/lib/format";
+import { DEFAULT_MAP_FILTER, matchesFilter, parseFilter, placeLayer } from "@/lib/explore-filters";
 import { getI18n } from "@/lib/i18n/server";
 import { parsePlace } from "@/lib/search-params";
-import { getMapFavorites, withMapExtras } from "./data";
 
 type PageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -18,36 +17,33 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** The live map: every coach, gym, shop, club, street workout spot and event of the area, partners first. */
+/** The map of places, town by town: partners, gyms, clubs, street workout spots and shops. */
 export default async function MapPage({ searchParams }: PageProps) {
-  const [params, coachCards, venueCards, events, sports, favorites] = await Promise.all([
-    searchParams,
-    listPublicCoaches(),
-    listPublicVenues(),
-    listPublicEvents(),
-    listSports(),
-    getMapFavorites(),
-  ]);
-  const { coaches, venues } = await withMapExtras({ coaches: coachCards, venues: venueCards });
-  const layer = parseLayer(first(params.couche));
-  const sport = first(params.sport)?.match(/^[a-z0-9-]{2,40}$/)?.[0] ?? null;
-  const activeId = first(params.id)?.match(/^[0-9a-f-]{36}$/)?.[0] ?? null;
+  const [params, venues, sports] = await Promise.all([searchParams, listPublicVenues(), listSports()]);
+  const { places, towns } = await assignTowns(venues);
+
+  // a link to a place opens its town, with a filter that shows it
+  const linked = places.find((place) => place.id === first(params.id)) ?? null;
+  const asked = parseFilter(first(params.couche));
+  const filter = linked && !matchesFilter(linked, asked) ? (linked.partner ? DEFAULT_MAP_FILTER : placeLayer(linked.category)) : asked;
+
+  // a town in the address (a search, a shared view) is opened at once; otherwise the map shows every town
+  const named = Boolean(first(params.ville) || (first(params.lat) && first(params.lng)));
+  const place = parsePlace(params);
+  let town: Commune | null = null;
+  try {
+    if (linked) town = /^\d[\dAB]\d{3}$/.test(linked.townCode) ? await communeByCode(linked.townCode) : null;
+    else if (named) town = await communeAt(place);
+  } catch {
+    // the outline service did not answer: the map opens on the towns
+  }
 
   return (
     <ExploreMap
-      coaches={coaches}
-      venues={venues}
-      events={events}
+      places={places}
+      towns={towns}
       sports={sports.map(({ id, slug, name_fr, name_en, icon }) => ({ id, slug, name_fr, name_en, icon }))}
-      today={parisDateKey(new Date())}
-      favorites={favorites}
-      initial={{
-        layer,
-        sport: sport && sports.some((item) => item.slug === sport) ? sport : null,
-        partnersOnly: first(params[PARTNERS_PARAM]) === "1",
-        place: parsePlace(params),
-        activeId,
-      }}
+      initial={{ filter, place, searched: named, town, activeId: linked?.id ?? null }}
     />
   );
 }

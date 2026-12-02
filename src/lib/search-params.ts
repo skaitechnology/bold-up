@@ -1,16 +1,25 @@
 // The discovery page keeps its whole state in the URL, so a search can be shared,
 // bookmarked and rendered on the server. This file is the single reader/writer of that URL.
 
-import { DISCIPLINE_FAMILIES } from "@/lib/disciplines";
+import { findFamily } from "@/lib/disciplines";
+import { LEVELS, type Level } from "@/lib/domain";
 import { DEFAULT_PLACE, findCommune } from "@/lib/geo";
-import { PRICE_OPTIONS, RADIUS_OPTIONS, languageKey, type CoachSort, type SessionPlace } from "@/lib/search";
+import { MONTHLY_BUDGET_MAX, RADIUS_OPTIONS, SESSION_BUDGET_MAX, languageKey, type CoachSort, type SessionPlace } from "@/lib/search";
 
 export type SearchPlace = { name: string; lat: number; lng: number; isMe?: boolean };
 
 /** When the coach should be available: today, on weekdays, or at the weekend. */
 export type Availability = "today" | "week" | "weekend";
 
+/** What the results are limited to. */
+export const SEARCH_KINDS = ["all", "coaches", "places", "events"] as const;
+export type SearchKind = (typeof SEARCH_KINDS)[number];
+const KIND_PARAM: Record<string, SearchKind> = { coachs: "coaches", lieux: "places", evenements: "events" };
+
 export type SearchState = {
+  /** Keywords, as typed. */
+  q: string;
+  kind: SearchKind;
   /** One discipline (sports.slug). */
   sport: string | null;
   /** A discipline family (a tile of the search), when no single discipline is chosen inside it. */
@@ -19,12 +28,17 @@ export type SearchState = {
   radiusKm: number | null;
   /** Maximum price per session, in euros. */
   maxPrice: number | null;
-  showVenues: boolean;
+  minPrice: number | null;
+  /** Monthly package, in euros. */
+  minMonthly: number | null;
+  maxMonthly: number | null;
+  specialty: string | null;
+  level: Level | null;
   availability: Availability | null;
   location: SessionPlace | null;
   /** A spoken language, as a `languageKey` ("anglais"). */
   language: string | null;
-  /** Only coaches whose SAP approval was validated (« crédit d'impôt 50 % »). */
+  /** Only coaches whose SAP approval was validated. */
   sap: boolean;
   /** Only coaches with a qualification checked by the team. */
   diploma: boolean;
@@ -74,22 +88,32 @@ export function writePlace(params: URLSearchParams, place: SearchPlace | undefin
 
 /** A language as typed in the URL: letters, spaces, hyphens and apostrophes only, then normalised. */
 function parseLanguage(value: string | undefined): string | null {
-  if (!value || !/^[\p{L}][\p{L} '-]{1,39}$/u.test(value.trim())) return null;
+  if (!value || !/^[\p{L}][\p{L}\p{N} '’&/-]{1,59}$/u.test(value.trim())) return null;
   return languageKey(value);
 }
 
 export function parseSearchParams(params: RawParams): SearchState {
   const sport = first(params.sport)?.match(/^[a-z0-9-]{2,40}$/)?.[0] ?? null;
   const family = first(params.famille);
-  const price = Number(first(params.prix));
+  const euros = (value: string | undefined, max: number) => {
+    const amount = Number(value);
+    return value && Number.isInteger(amount) && amount > 0 && amount < max ? amount : null;
+  };
+  const level = LEVELS.find((key) => key === first(params.niveau)) ?? null;
   return {
+    q: first(params.q)?.trim().slice(0, 80) ?? "",
+    kind: KIND_PARAM[first(params.type) ?? ""] ?? "all",
     sport,
     // a single discipline is more precise than its family: the family is then read from the sport
-    family: !sport && DISCIPLINE_FAMILIES.some((item) => item.key === family) ? (family as string) : null,
+    family: sport ? null : (findFamily(family)?.key ?? null),
     place: parsePlace(params),
     radiusKm: parseRadius(params),
-    maxPrice: (PRICE_OPTIONS as readonly number[]).includes(price) ? price : null,
-    showVenues: first(params.salles) !== "0",
+    maxPrice: euros(first(params.prix), SESSION_BUDGET_MAX),
+    minPrice: euros(first(params.prix_min), SESSION_BUDGET_MAX + 1),
+    minMonthly: euros(first(params.abo_min), MONTHLY_BUDGET_MAX + 1),
+    maxMonthly: euros(first(params.abo), MONTHLY_BUDGET_MAX),
+    specialty: parseLanguage(first(params.specialite)),
+    level,
     availability: AVAILABILITY_PARAM[first(params.dispo) ?? ""] ?? null,
     location: LOCATION_PARAM[first(params.lieu) ?? ""] ?? null,
     language: parseLanguage(first(params.langue)),
@@ -100,13 +124,19 @@ export function parseSearchParams(params: RawParams): SearchState {
   };
 }
 
-export function buildSearchUrl(state: Partial<SearchState>, base = "/coachs"): string {
+export function buildSearchUrl(state: Partial<SearchState>, base = "/recherche"): string {
   const params = new URLSearchParams();
+  if (state.q?.trim()) params.set("q", state.q.trim());
+  if (state.kind && state.kind !== "all") params.set("type", reverse(KIND_PARAM, state.kind)!);
   if (state.sport) params.set("sport", state.sport);
   else if (state.family) params.set("famille", state.family);
   writePlace(params, state.place, state.radiusKm);
   if (state.maxPrice) params.set("prix", String(state.maxPrice));
-  if (state.showVenues === false) params.set("salles", "0");
+  if (state.minPrice) params.set("prix_min", String(state.minPrice));
+  if (state.minMonthly) params.set("abo_min", String(state.minMonthly));
+  if (state.maxMonthly) params.set("abo", String(state.maxMonthly));
+  if (state.specialty) params.set("specialite", languageKey(state.specialty));
+  if (state.level) params.set("niveau", state.level);
   if (state.availability) params.set("dispo", reverse(AVAILABILITY_PARAM, state.availability)!);
   if (state.location) params.set("lieu", reverse(LOCATION_PARAM, state.location)!);
   if (state.language) params.set("langue", languageKey(state.language));
@@ -122,15 +152,17 @@ export function buildSearchUrl(state: Partial<SearchState>, base = "/coachs"): s
 export function countActiveFilters(state: SearchState): number {
   return (
     (state.radiusKm ? 1 : 0) +
-    (state.maxPrice ? 1 : 0) +
+    (state.maxPrice || state.minPrice ? 1 : 0) +
+    (state.maxMonthly || state.minMonthly ? 1 : 0) +
+    (state.specialty ? 1 : 0) +
+    (state.level ? 1 : 0) +
     (state.availability ? 1 : 0) +
     (state.location ? 1 : 0) +
     (state.language ? 1 : 0) +
     (state.sap ? 1 : 0) +
     (state.diploma ? 1 : 0) +
     (state.monthly ? 1 : 0) +
-    (state.sort === "price" ? 1 : 0) +
-    (state.showVenues ? 0 : 1)
+    (state.sort === "price" ? 1 : 0)
   );
 }
 

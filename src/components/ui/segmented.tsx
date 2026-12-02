@@ -56,7 +56,7 @@ export function SegmentedControl<T extends string>({
     clsx(
       "relative z-10 inline-flex min-w-0 items-center justify-center gap-1.5 rounded-full px-3 font-semibold transition-colors duration-200",
       size === "sm" ? "h-8 text-[12.5px]" : "h-10 text-[13.5px]",
-      selected ? "text-black" : "text-muted hover:text-ink",
+      selected ? (tone === "volt" ? "text-black" : "text-paper") : "text-muted hover:text-ink",
       disabled && "pointer-events-none opacity-40",
     );
 

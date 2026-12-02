@@ -3,6 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Check, CircleAlert, ExternalLink, EyeOff, FileText, GraduationCap, Landmark, Lock, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { ActionButton } from "@/components/admin/admin-toggle";
+import { sapState, sapWaiting } from "@/components/admin/sap";
+import { SAP_TONES } from "@/components/admin/sap-tones";
+import { TrustBadges } from "@/components/coach/trust-badges";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -12,7 +15,7 @@ import { decideCoachAction, reviewDocumentAction, setCoachPublishedAction, setQu
 import { getCoachAdmin } from "@/lib/data/admin";
 import { listDocumentTypes } from "@/lib/data/pro";
 import { CHECKLIST_KEYS, isChecklistComplete, type QualificationKind } from "@/lib/domain";
-import { formatDate, formatDateTimeCompact, formatDuration, formatPrice } from "@/lib/format";
+import { formatDate, formatDateTimeCompact, formatDuration, formatPrice, parisDateKey } from "@/lib/format";
 import { localizedName } from "@/lib/i18n";
 import { getI18n } from "@/lib/i18n/server";
 import { mediaUrl } from "@/lib/media";
@@ -46,6 +49,12 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
   const canApprove = blockers.length === 0;
   const services = [...coach.coach_services].sort((x, y) => x.sort_order - y.sort_order);
   const eventLabel = (value: string) => (value in t.pro.documents.events ? t.pro.documents.events[value as keyof typeof t.pro.documents.events] : value);
+
+  // SAP: the public badge comes from an approved, valid document and from nothing else
+  const sap = sapState(documents, parisDateKey(new Date()));
+  const waiting = sapWaiting(documents);
+  const sapDocument = documents.find((document) => document.type_code === "sap" && document.status === "awaiting_review") ?? documents.find((document) => document.type_code === "sap");
+  const badgesPublic = status === "approved";
 
   return (
     <div className="space-y-8">
@@ -98,7 +107,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                   const report = parsePrecheckReport(document.precheck);
                   const type = types.find((item) => item.code === document.type_code);
                   return (
-                    <li key={document.id} data-testid="admin-document" data-status={document.status} data-type={document.type_code}>
+                    <li key={document.id} id={`document-${document.id}`} className="scroll-mt-28" data-testid="admin-document" data-status={document.status} data-type={document.type_code}>
                       <Card className="p-5 md:p-6">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-3.5">
@@ -326,6 +335,29 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
 
         {/* ------------------------------------------------ decision column */}
         <aside className="min-w-0 space-y-6 lg:sticky lg:top-8 lg:self-start">
+          <Card className="p-5" data-testid="admin-sap-panel" data-sap={waiting ? "waiting" : sap}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-[16px] font-bold tracking-[-0.01em] text-ink">{t.admin.sap.title}</h2>
+              <Badge tone={SAP_TONES[sap]} size="sm">
+                {t.admin.sap.short[sap]}
+              </Badge>
+            </div>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{t.admin.sap.long[sap]}</p>
+            {waiting && sap === "approved" ? <p className="mt-2 text-[13.5px] leading-relaxed text-ink2">{t.admin.sap.newWaiting}</p> : null}
+            {sapDocument ? (
+              <a href={`#document-${sapDocument.id}`} className="mt-3 inline-flex min-h-9 items-center text-[13.5px] font-semibold text-ink underline decoration-line2 underline-offset-[5px] hover:decoration-volt">
+                {waiting ? t.admin.sap.reviewDocument : t.admin.sap.seeDocument}
+              </a>
+            ) : null}
+            <div className="mt-4 border-t border-line pt-4">
+              <p className="eyebrow text-faint">{t.admin.sap.publicBadges}</p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <TrustBadges verified={badgesPublic} sap={sap === "approved"} demo={coach.is_demo} />
+              </div>
+              {coach.is_demo && badgesPublic && sap === "approved" ? <p className="mt-3 text-[13px] leading-relaxed text-muted">{t.admin.sap.demoExample}</p> : null}
+            </div>
+          </Card>
+
           <section className="rounded-[24px] border border-line2 bg-paper p-5 md:p-6" data-testid="decision-panel">
             <h2 className="display text-[24px] text-ink">{a.decisionTitle}</h2>
             <p className="mt-2.5 text-[14px] leading-relaxed text-muted">{a.decisionText}</p>

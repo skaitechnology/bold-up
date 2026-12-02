@@ -6,10 +6,13 @@ import { splitFacilities, SPOT_EQUIPMENT } from "@/components/places/params";
 import { listPartnerExtras } from "@/components/places/partners";
 import { FeatureGrid } from "@/components/places/place-bits";
 import { HeroBadge, isPartner, ListedNote, NearbyPlaces, PartnerPanel, PlaceHero, PlaceLocationCard, SectionLabel, SectionTitle } from "@/components/places/place-detail";
+import { SpotReviews } from "@/components/reviews/spot-reviews";
+import { RatingLine } from "@/components/reviews/stars";
 import { SiteFooter } from "@/components/site/site-footer";
 import { ButtonLink } from "@/components/ui/button";
 import { getSessionUser } from "@/lib/auth/session";
 import { getFavoriteCoachIds, listPublicCoaches } from "@/lib/data/coaches";
+import { getMySpotReview, getSpotReviews } from "@/lib/data/reviews";
 import { getVenueBySlug, listPublicVenues } from "@/lib/data/venues";
 import { formatDistance } from "@/lib/format";
 import { distanceKm } from "@/lib/geo";
@@ -35,6 +38,7 @@ export default async function StreetWorkoutSpotPage({ params }: PageProps) {
   const { slug } = await params;
   const [venue, { t, locale }, user, allCoaches, allPlaces, partners] = await Promise.all([getVenueBySlug(slug), getI18n(), getSessionUser(), listPublicCoaches(), listPublicVenues(), listPartnerExtras()]);
   if (!venue || venue.category !== "street_workout") notFound();
+  const [{ rating, reviews }, mine] = await Promise.all([getSpotReviews(venue.id), user ? getMySpotReview(venue.id, user.id) : null]);
   const s = t.places.spots;
   const center = { lat: venue.lat, lng: venue.lng };
   const { known, other } = splitFacilities(venue.facilities);
@@ -75,6 +79,11 @@ export default async function StreetWorkoutSpotPage({ params }: PageProps) {
               <Trees size={13} aria-hidden />
               {s.outdoors}
             </HeroBadge>
+            {rating ? (
+              <a href="#avis" className="press inline-flex min-h-9 items-center rounded-full focus-visible:!rounded-full">
+                <RatingLine rating={rating} t={t} locale={locale} />
+              </a>
+            ) : null}
           </>
         }
       />
@@ -132,6 +141,8 @@ export default async function StreetWorkoutSpotPage({ params }: PageProps) {
             )}
           </aside>
         </div>
+
+        <SpotReviews venueId={venue.id} userId={user?.id ?? null} rating={rating} reviews={reviews} mine={mine} />
 
         {coaches.length ? (
           <section className="mt-16 border-t border-line pt-12 md:mt-20 md:pt-16">

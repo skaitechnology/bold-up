@@ -9,11 +9,13 @@ import { explore } from "./dict/explore";
 import { map } from "./dict/map";
 import { places } from "./dict/places";
 import { pro } from "./dict/pro";
+import { search } from "./dict/search";
+import { reviews } from "./dict/reviews";
 import { site } from "./dict/site";
 
 const dictionaries = {
-  fr: { common: common.fr, site: site.fr, account: account.fr, pro: pro.fr, admin: admin.fr, explore: explore.fr, places: places.fr, events: events.fr, calendar: calendar.fr, athlete: athlete.fr, map: map.fr },
-  en: { common: common.en, site: site.en, account: account.en, pro: pro.en, admin: admin.en, explore: explore.en, places: places.en, events: events.en, calendar: calendar.en, athlete: athlete.en, map: map.en },
+  fr: { common: common.fr, site: site.fr, search: search.fr, account: account.fr, pro: pro.fr, admin: admin.fr, explore: explore.fr, places: places.fr, events: events.fr, calendar: calendar.fr, athlete: athlete.fr, map: map.fr, reviews: reviews.fr },
+  en: { common: common.en, site: site.en, search: search.en, account: account.en, pro: pro.en, admin: admin.en, explore: explore.en, places: places.en, events: events.en, calendar: calendar.en, athlete: athlete.en, map: map.en, reviews: reviews.en },
 } as const;
 
 export type Dictionary = (typeof dictionaries)["fr"];

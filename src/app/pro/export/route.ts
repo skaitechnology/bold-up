@@ -16,7 +16,7 @@ export async function GET() {
 
   const supabase = await createClient();
   const [account, profile, sports, services, qualifications, rules, daysOff, blocks, documents, bookings, conversations] = await Promise.all([
-    supabase.from("profiles").select("email, full_name, phone, city, postal_code, locale, created_at, deletion_requested_at").eq("id", user.id).maybeSingle(),
+    supabase.from("profiles").select("email, full_name, phone, address, city, postal_code, locale, created_at, deletion_requested_at").eq("id", user.id).maybeSingle(),
     supabase.from("coach_profiles_private").select("*").eq("id", user.id).maybeSingle(),
     supabase.from("coach_sports").select("sports(slug, name_fr, name_en)").eq("coach_id", user.id),
     supabase.from("coach_services_private").select("name, description, duration_min, price_cents, format, is_active, created_at").eq("coach_id", user.id),

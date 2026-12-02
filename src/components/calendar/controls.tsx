@@ -62,7 +62,7 @@ export function ViewSwitch({
             data-view={view}
             data-testid={`calendar-view-${view}`}
             onClick={() => onChange(view)}
-            className={clsx("press relative z-10 h-9 min-w-0 rounded-full px-2 transition-colors duration-200", active ? "text-black" : "text-muted hover:text-ink")}
+            className={clsx("press relative z-10 h-9 min-w-0 rounded-full px-2 transition-colors duration-200", active ? "text-paper" : "text-muted hover:text-ink")}
           >
             {t.calendar.views[view]}
           </button>

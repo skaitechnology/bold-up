@@ -1,5 +1,7 @@
 import "server-only";
+import { matchesSapFilter, sapState, sapWaiting, type SapFilter } from "@/components/admin/sap";
 import { parseChecklist, type VerificationStatus } from "@/lib/domain";
+import { parisDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 
 // Read side of the back office. All queries run with the admin's session: the database
@@ -26,9 +28,9 @@ export async function getAdminStats() {
 }
 
 const COACH_LIST =
-  "id, slug, display_name, city, photo_path, verification_status, is_published, is_demo, submitted_at, created_at, profiles!coach_profiles_id_fkey(email, is_suspended), coach_sports(sports(slug, name_fr, name_en))";
+  "id, slug, display_name, city, photo_path, verification_status, is_published, is_demo, submitted_at, created_at, profiles!coach_profiles_id_fkey(email, is_suspended), coach_sports(sports(slug, name_fr, name_en)), coach_documents(type_code, status, created_at, expires_on)";
 
-export async function listCoachesAdmin(filters: { q?: string; status?: string; sport?: string }) {
+export async function listCoachesAdmin(filters: { q?: string; status?: string; sport?: string; sap?: SapFilter }) {
   const supabase = await createClient();
   let query = supabase.from("coach_profiles_private").select(COACH_LIST).order("created_at", { ascending: false }).limit(200);
   if (filters.status) query = query.eq("verification_status", filters.status as VerificationStatus);
@@ -36,13 +38,55 @@ export async function listCoachesAdmin(filters: { q?: string; status?: string; s
   if (term) query = query.or(`display_name.ilike.%${term}%,city.ilike.%${term}%`);
   const { data, error } = await query;
   if (error) throw new Error(`listCoachesAdmin: ${error.message}`);
+  const today = parisDateKey(new Date());
   const rows = data.map((row) => ({
     ...row,
+    sap: sapState(row.coach_documents, today),
+    sapWaiting: sapWaiting(row.coach_documents),
     email: row.profiles?.email ?? "",
     suspended: row.profiles?.is_suspended ?? false,
     sports: row.coach_sports.map((entry) => entry.sports).filter((sport): sport is NonNullable<typeof sport> => Boolean(sport)),
   }));
-  return filters.sport ? rows.filter((row) => row.sports.some((sport) => sport.slug === filters.sport)) : rows;
+  return rows.filter(
+    (row) => (!filters.sport || row.sports.some((sport) => sport.slug === filters.sport)) && (!filters.sap || matchesSapFilter(row.coach_documents, filters.sap, today)),
+  );
+}
+
+/** Coaches whose SAP document waits for a decision. */
+export async function countSapWaiting(): Promise<number> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("coach_documents").select("coach_id").eq("type_code", "sap").eq("status", "awaiting_review");
+  return new Set((data ?? []).map((row) => row.coach_id)).size;
+}
+
+/** Reviews with at least one report nobody has handled yet. */
+export async function countReportedReviews(): Promise<number> {
+  const supabase = await createClient();
+  const { data } = await supabase.from("spot_review_reports").select("review_id").is("resolved_at", null);
+  return new Set((data ?? []).map((row) => row.review_id)).size;
+}
+
+const REVIEW_COLUMNS =
+  "id, rating, body, photos, status, created_at, profiles!spot_reviews_author_id_fkey(full_name, email, is_demo), venues(name, slug), spot_review_reports(id, reason, note, resolved_at, created_at, profiles!spot_review_reports_reporter_id_fkey(full_name))";
+
+/** Spot reviews to moderate: every reported one first, however old, then the latest. */
+export async function listReviewsAdmin() {
+  const supabase = await createClient();
+  const open = await supabase.from("spot_review_reports").select("review_id").is("resolved_at", null).limit(200);
+  const ids = [...new Set((open.data ?? []).map((row) => row.review_id))];
+  const [reported, recent] = await Promise.all([
+    ids.length ? supabase.from("spot_reviews").select(REVIEW_COLUMNS).in("id", ids) : null,
+    supabase.from("spot_reviews").select(REVIEW_COLUMNS).order("created_at", { ascending: false }).limit(100),
+  ]);
+  const error = open.error ?? reported?.error ?? recent.error;
+  if (error) throw new Error(`listReviewsAdmin: ${error.message}`);
+  const rows = new Map([...(reported?.data ?? []), ...(recent.data ?? [])].map((row) => [row.id, row]));
+  return [...rows.values()]
+    .map(({ profiles, venues, spot_review_reports, ...row }) => {
+      const reports = [...spot_review_reports].sort((a, b) => b.created_at.localeCompare(a.created_at));
+      return { ...row, author: profiles, venue: venues, reports, openReports: reports.filter((report) => !report.resolved_at) };
+    })
+    .sort((a, b) => Number(b.openReports.length > 0) - Number(a.openReports.length > 0) || b.created_at.localeCompare(a.created_at));
 }
 
 export async function getCoachAdmin(coachId: string) {

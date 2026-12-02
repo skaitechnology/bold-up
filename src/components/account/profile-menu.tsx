@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { clsx } from "clsx";
 import {
-  Activity,
   ArrowRight,
   Bell,
   CalendarCheck,
@@ -16,12 +15,14 @@ import {
   LifeBuoy,
   LogOut,
   MessageCircle,
+  SunMoon,
   Trash2,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { SportIcon } from "@/components/brand/sport-icon";
+import { CityCombobox, type PlaceValue } from "@/components/site/city-combobox";
 import { LanguageSwitch } from "@/components/site/language-switch";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { DemoBadge } from "@/components/ui/badge";
@@ -29,10 +30,12 @@ import { buttonClass } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { ChoiceChip, Field, Input, Select, Switch, Textarea } from "@/components/ui/field";
 import { Notice } from "@/components/ui/misc";
+import { ThemeChoice } from "@/components/ui/theme-toggle";
 import { Sheet } from "@/components/ui/sheet";
 import { saveAccountAction } from "@/lib/actions/account";
 import { signOutAction } from "@/lib/actions/auth";
 import { LEVELS, placeHref } from "@/lib/domain";
+import { findCommune } from "@/lib/geo";
 import { mapHref, monogram } from "@/lib/explore";
 import { localizedName } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
@@ -58,6 +61,9 @@ export type ProfileData = {
   phone: string | null;
   city: string | null;
   postalCode: string | null;
+  address: string | null;
+  lat: number | null;
+  lng: number | null;
   favoriteSports: string[];
   level: string | null;
   goal: string | null;
@@ -195,6 +201,10 @@ function InfoPanel({ profile, sports, isCustomer, onSaved }: { profile: ProfileD
   const p = t.account.profile;
   const i = t.athlete.profile.info;
   const [goal, setGoal] = useState(profile.goal ?? "");
+  const known = findCommune(profile.city);
+  const [town, setTown] = useState<PlaceValue | null>(
+    profile.city ? { name: profile.city, postcode: profile.postalCode ?? undefined, lat: profile.lat ?? known?.lat ?? NaN, lng: profile.lng ?? known?.lng ?? NaN } : null,
+  );
   const objectives = Object.values(i.objectiveOptions);
   const addObjective = (text: string) => {
     if (goal.toLowerCase().includes(text.toLowerCase())) return;
@@ -219,11 +229,20 @@ function InfoPanel({ profile, sports, isCustomer, onSaved }: { profile: ProfileD
             <Field label={p.phone} optional={t.common.optional}>
               <Input name="phone" type="tel" inputMode="tel" maxLength={20} defaultValue={profile.phone ?? ""} autoComplete="tel" />
             </Field>
-            <Field label={p.city} optional={t.common.optional}>
-              <Input name="city" maxLength={80} defaultValue={profile.city ?? ""} autoComplete="address-level2" />
+            <Field label={t.search.address.label} optional={t.common.optional} hint={t.search.address.hint}>
+              <Input name="address" maxLength={200} defaultValue={profile.address ?? ""} autoComplete="street-address" data-testid="account-address" />
             </Field>
+            <div>
+              <label htmlFor="account-town" className="mb-1.5 block text-[13px] font-semibold text-ink">
+                {t.search.address.town}
+              </label>
+              <CityCombobox inputId="account-town" allowLocate={false} value={town} onChange={setTown} />
+            </div>
           </div>
-          <input type="hidden" name="postal_code" value={profile.postalCode ?? ""} />
+          <input type="hidden" name="city" value={town?.name ?? ""} />
+          <input type="hidden" name="postal_code" value={town?.postcode ?? ""} />
+          <input type="hidden" name="lat" value={town && Number.isFinite(town.lat) ? town.lat : ""} />
+          <input type="hidden" name="lng" value={town && Number.isFinite(town.lng) ? town.lng : ""} />
         </section>
 
         {isCustomer ? (
@@ -514,7 +533,6 @@ export function ProfileMenu({
   ];
   const links: { href: string; icon: LucideIcon; label: string; hint?: string }[] = isCustomer
     ? [
-        { href: "/activite", icon: Activity, label: m.activity, hint: m.activityHint },
         { href: "/favoris", icon: Heart, label: m.favorites },
         { href: "/reservations", icon: CalendarCheck, label: m.bookings, hint: m.bookingsHint },
       ]
@@ -536,6 +554,9 @@ export function ProfileMenu({
             ))}
           <li className="flex min-h-[64px] items-center gap-4 py-3.5">
             <RowBody icon={Languages} label={m.language} trailing={<LanguageSwitch />} />
+          </li>
+          <li className="flex min-h-[64px] items-center gap-4 py-3.5">
+            <RowBody icon={SunMoon} label={t.common.theme.title} trailing={<ThemeChoice />} />
           </li>
         </ul>
 

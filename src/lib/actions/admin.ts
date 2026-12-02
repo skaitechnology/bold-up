@@ -99,6 +99,18 @@ export async function setUserSuspendedAction(userId: string, suspended: boolean)
   return ok();
 }
 
+/** Hides a spot review, publishes it again, or closes its reports without hiding it. Audited in SQL. */
+export async function moderateReviewAction(reviewId: string, action: "hide" | "publish" | "dismiss"): Promise<ActionResult> {
+  if (!z.uuid().safeParse(reviewId).success || !["hide", "publish", "dismiss"].includes(action)) return fail("invalid_input");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("admin_moderate_review", { p_review_id: reviewId, p_action: action });
+  if (error) return fail(toErrorCode(error));
+  revalidatePath("/admin", "layout");
+  revalidatePath("/street-workout");
+  revalidatePath("/street-workout/[slug]", "page");
+  return ok();
+}
+
 // ---------------------------------------------------------------- reference lists
 
 const sportSchema = z.object({

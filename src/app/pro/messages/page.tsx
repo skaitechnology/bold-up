@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { MessagesScreen } from "@/components/messages/messages-screen";
-import { requireCoach } from "@/lib/auth/session";
+import { requireActiveCoach } from "@/lib/auth/session";
 import { listConversations } from "@/lib/data/messages";
 import { getI18n } from "@/lib/i18n/server";
 
@@ -10,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProMessagesPage() {
-  const user = await requireCoach("/pro/messages");
+  const user = await requireActiveCoach("/pro/messages");
   const [{ t, locale }, conversations] = await Promise.all([getI18n(), listConversations(user.id)]);
   return (
     <div>

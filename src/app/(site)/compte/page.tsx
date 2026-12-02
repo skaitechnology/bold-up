@@ -43,7 +43,7 @@ export default async function AccountPage() {
   ]);
   const { data: profile } = await supabase
     .from("profiles")
-    .select("full_name, email, phone, city, postal_code, favorite_sports, level, goal, deletion_requested_at, is_demo, created_at")
+    .select("full_name, email, phone, city, postal_code, address, lat, lng, favorite_sports, level, goal, deletion_requested_at, is_demo, created_at")
     .eq("id", user.id)
     .single();
   if (!profile) return null;
@@ -164,7 +164,7 @@ export default async function AccountPage() {
               email: profile.email,
               phone: profile.phone,
               city: profile.city,
-              postalCode: profile.postal_code,
+              postalCode: profile.postal_code, address: profile.address, lat: profile.lat, lng: profile.lng,
               favoriteSports: profile.favorite_sports,
               level: profile.level,
               goal: profile.goal,

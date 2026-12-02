@@ -88,10 +88,48 @@ export async function listBlocks(coachId: string) {
   return data;
 }
 
-/** The account behind the coach profile: name, e-mail, phone, language, deletion request. */
+/** The account behind the coach profile: name, e-mail, phone, address, language, deletion request. */
 export async function getOwnAccount(userId: string) {
   const supabase = await createClient();
-  const { data, error } = await supabase.from("profiles").select("full_name, email, phone, locale, deletion_requested_at, created_at").eq("id", userId).maybeSingle();
+  const { data, error } = await supabase.from("profiles").select("full_name, email, phone, address, city, postal_code, locale, deletion_requested_at, created_at").eq("id", userId).maybeSingle();
   if (error) throw new Error(`getOwnAccount: ${error.message}`);
+  return data;
+}
+
+/** Kinds that have their own place (messages) or their own cards (requests): not lines of the notifications centre. */
+export const ELSEWHERE_KINDS = ["message_received", "booking_requested"];
+
+/** The bell: requests waiting for an answer, plus the unread notifications. */
+export async function countProNotifications(userId: string): Promise<number> {
+  const supabase = await createClient();
+  const [requests, unread] = await Promise.all([
+    supabase.from("bookings").select("id", { count: "exact", head: true }).eq("coach_id", userId).eq("status", "requested").gt("starts_at", new Date().toISOString()),
+    supabase.from("notifications").select("id", { count: "exact", head: true }).eq("user_id", userId).is("read_at", null).not("kind", "in", `(${ELSEWHERE_KINDS.join(",")})`),
+  ]);
+  return (requests.count ?? 0) + (unread.count ?? 0);
+}
+
+/** The coach's automatic reminders (null until they are saved once) and how many are planned. */
+export async function getReminderSettings(coachId: string) {
+  const supabase = await createClient();
+  const [settings, planned] = await Promise.all([
+    supabase.from("coach_reminder_settings").select("enabled, offsets_min, channels").eq("coach_id", coachId).maybeSingle(),
+    supabase.from("booking_reminders").select("id", { count: "exact", head: true }).eq("coach_id", coachId).eq("status", "pending").gt("session_at", new Date().toISOString()),
+  ]);
+  if (settings.error) throw new Error(`getReminderSettings: ${settings.error.message}`);
+  return { settings: settings.data, planned: planned.count ?? 0 };
+}
+
+/** The latest reminders that left, or failed to, for the notifications centre. */
+export async function listRecentReminders(coachId: string, limit = 6) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("booking_reminders")
+    .select("id, booking_id, kind, channel, status, session_at, sent_at, created_at")
+    .eq("coach_id", coachId)
+    .in("status", ["sent", "failed"])
+    .order("due_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`listRecentReminders: ${error.message}`);
   return data;
 }

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Check, ChevronRight, CircleAlert, Clock, ExternalLink, FileText, LoaderCircle, ScanSearch, ShieldCheck, Upload, UserRoundCheck } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CircleAlert, Clock, ExternalLink, FileText, LoaderCircle, ScanSearch, ShieldCheck, Upload, UserRoundCheck } from "lucide-react";
 import { SubmitProfileButton } from "@/components/pro/dashboard-actions";
 import { DeleteButton } from "@/components/pro/delete-button";
 import { DocumentUpload } from "@/components/pro/document-upload";
@@ -8,6 +8,7 @@ import { PrecheckResumer } from "@/components/pro/precheck-resumer";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { Notice } from "@/components/ui/misc";
 import { deleteDocumentAction } from "@/lib/actions/documents";
+import { mustOnboard } from "@/lib/auth/destination";
 import { requireCoach } from "@/lib/auth/session";
 import { getChecklist, getOwnCoach, listCoachDocuments, listDocumentTypes, listVerificationEvents } from "@/lib/data/pro";
 import { CHECKLIST_KEYS, CHECKLIST_LINKS, canSubmitProfile, isChecklistComplete, type DocumentStatus } from "@/lib/domain";
@@ -54,6 +55,7 @@ export default async function ProDocumentsPage() {
   if (!coach) return null;
   const d = t.pro.documents;
   const status = coach.verification_status;
+  const onboarding = mustOnboard({ verification_status: coach.verification_status, verified_at: coach.verified_at });
   const complete = isChecklistComplete(checklist);
   const canSubmit = canSubmitProfile(status);
   const missing = CHECKLIST_KEYS.filter((key) => !checklist[key]);
@@ -66,6 +68,12 @@ export default async function ProDocumentsPage() {
   return (
     <div>
       <PrecheckResumer documentIds={documents.filter((document) => document.status === "precheck_pending").map((document) => document.id)} />
+      {onboarding ? (
+        <Link href="/pro/bienvenue" className="press -ml-2 mb-4 inline-flex h-11 items-center gap-1.5 rounded-full px-2 text-[14px] font-semibold text-ink2 hover:text-ink" data-testid="back-to-onboarding">
+          <ArrowLeft size={16} aria-hidden />
+          {t.pro.onboarding.metaTitle}
+        </Link>
+      ) : null}
       <h1 className="display text-[36px] text-ink md:text-[54px]">{d.title}</h1>
       <p className="mt-2.5 max-w-xl text-[15px] leading-relaxed text-muted">{d.text}</p>
 
@@ -110,7 +118,7 @@ export default async function ProDocumentsPage() {
                   <p className="mt-1.5 max-w-xl text-[14px] leading-snug text-muted">{locale === "fr" ? type.hint_fr : type.hint_en}</p>
                 </div>
                 <div className="shrink-0">
-                  <DocumentUpload userId={user.id} typeCode={type.code} typeName={localizedName(type, locale)} hasExpiry={type.has_expiry} secondary={own.length > 0 || !type.is_required} />
+                  <DocumentUpload userId={user.id} typeCode={type.code} typeName={localizedName(type, locale)} hasExpiry={type.has_expiry} secondary={own.length > 0 || !type.is_required} label={own.length === 0 ? d.upload : undefined} />
                 </div>
               </div>
 
@@ -151,7 +159,7 @@ export default async function ProDocumentsPage() {
                                 <span
                                   className={
                                     failed
-                                      ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-danger text-black"
+                                      ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-danger text-paper"
                                       : done
                                         ? "flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-volt text-black"
                                         : running
@@ -226,7 +234,7 @@ export default async function ProDocumentsPage() {
               <ul className="mt-4 space-y-1.5">
                 {missing.map((key) => (
                   <li key={key}>
-                    <Link href={CHECKLIST_LINKS[key]} className="group inline-flex items-center gap-2 text-[14.5px] font-medium text-ink underline-offset-4 hover:underline">
+                    <Link href={onboarding ? "/pro/bienvenue" : CHECKLIST_LINKS[key]} className="group inline-flex items-center gap-2 text-[14.5px] font-medium text-ink underline-offset-4 hover:underline">
                       <ChevronRight size={15} aria-hidden className="text-volt" />
                       {t.pro.dashboard.checklist[key]}
                     </Link>

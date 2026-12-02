@@ -2,6 +2,7 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { SportIcon } from "@/components/brand/sport-icon";
+import { RatingLine } from "@/components/reviews/stars";
 import { DemoBadge, PartnerBadge } from "@/components/ui/badge";
 import { placeHref } from "@/lib/domain";
 import { formatDistance } from "@/lib/format";
@@ -117,6 +118,11 @@ export function PlaceCard({
             {place.distanceKm != null ? ` · ${formatDistance(place.distanceKm, locale)}` : ""}
           </span>
         </p>
+        {isSpot ? (
+          <p className="mt-2">
+            {place.rating ? <RatingLine rating={place.rating} t={t} locale={locale} /> : <span className="text-[13px] text-faint">{t.reviews.noneShort}</span>}
+          </p>
+        ) : null}
         {place.partner && partner?.offer ? (
           <p className="mt-3 inline-flex max-w-full items-center self-start rounded-full bg-volt-soft px-3 py-1.5 text-[12.5px] font-semibold text-volt ring-1 ring-inset ring-volt-line">
             <span className="truncate">{partner.offer}</span>

@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import { ActionButton } from "@/components/admin/admin-toggle";
 import { SportIcon } from "@/components/brand/sport-icon";
+import { LanguageSwitch } from "@/components/site/language-switch";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Field, Input } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/misc";
+import { ThemeChoice } from "@/components/ui/theme-toggle";
 import { saveSportAction, setDocumentTypeRequiredAction, setSportActiveAction } from "@/lib/actions/admin";
 import { listSportsAdmin } from "@/lib/data/admin";
 import { listDocumentTypes } from "@/lib/data/pro";
@@ -22,6 +24,20 @@ export default async function AdminSettingsPage() {
   return (
     <div className="space-y-12">
       <PageHeader title={s.title} text={s.text} />
+
+      <section>
+        <h2 className="display text-[24px] text-ink">{s.displayTitle}</h2>
+        <ul className="mt-5 divide-y divide-line border-y border-line">
+          <li className="flex flex-wrap items-center justify-between gap-3 px-2 py-4">
+            <span className="text-[15px] font-semibold text-ink">{s.language}</span>
+            <LanguageSwitch />
+          </li>
+          <li className="flex flex-wrap items-center justify-between gap-3 px-2 py-4">
+            <span className="text-[15px] font-semibold text-ink">{t.common.theme.title}</span>
+            <ThemeChoice />
+          </li>
+        </ul>
+      </section>
 
       <section>
         <h2 className="display text-[24px] text-ink">{s.sportsTitle}</h2>

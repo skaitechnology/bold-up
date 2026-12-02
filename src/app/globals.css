@@ -32,7 +32,7 @@
   --color-ink2: #ececea;
   --color-ink3: #d9d9d6;
   --color-muted: #a1a19c;
-  --color-faint: #6f6f6b;
+  --color-faint: #84847f;
 
   /* volt as ink: words, hairlines, strokes. Same volt on black, a deep volt on white (contrast) */
   --color-volt-text: #c2f53f;
@@ -110,6 +110,13 @@
 :root,
 [data-theme="dark"] {
   color-scheme: dark;
+  /* repeated here so that a block with its own theme gets its own volt */
+  --text-color-volt: var(--color-volt-text);
+  --border-color-volt: var(--color-volt-edge);
+  --ring-color-volt: var(--color-volt-edge);
+  --outline-color-volt: var(--color-volt-edge);
+  --fill-volt: var(--color-volt-edge);
+  --stroke-volt: var(--color-volt-edge);
   --color-base: #000000;
   --color-paper: #0b0b0b;
   --color-sand: #141414;
@@ -120,7 +127,7 @@
   --color-ink2: #ececea;
   --color-ink3: #d9d9d6;
   --color-muted: #a1a19c;
-  --color-faint: #6f6f6b;
+  --color-faint: #84847f;
   --color-volt-text: #c2f53f;
   --color-volt-edge: #c2f53f;
   --color-volt-ink: #000000;
@@ -155,6 +162,13 @@
 }
 [data-theme="light"] {
   color-scheme: light;
+  /* repeated here so that a block with its own theme gets its own volt */
+  --text-color-volt: var(--color-volt-text);
+  --border-color-volt: var(--color-volt-edge);
+  --ring-color-volt: var(--color-volt-edge);
+  --outline-color-volt: var(--color-volt-edge);
+  --fill-volt: var(--color-volt-edge);
+  --stroke-volt: var(--color-volt-edge);
   --color-base: #ffffff;
   --color-paper: #ffffff;
   --color-sand: #f4f4f2;
@@ -165,7 +179,7 @@
   --color-ink2: #262624;
   --color-ink3: #3c3c39;
   --color-muted: #5c5c58;
-  --color-faint: #73736e;
+  --color-faint: #676762;
   --color-volt-text: #4a6b00;
   --color-volt-edge: #7fae0c;
   --color-volt-ink: #000000;
@@ -515,6 +529,67 @@ textarea::placeholder {
   color: var(--color-faint);
 }
 
+.bu-range::-webkit-slider-thumb {
+  pointer-events: auto;
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 7px solid var(--color-volt);
+  background: #000;
+  box-shadow: 0 0 0 1px var(--color-line2), 0 2px 8px rgb(0 0 0 / 0.25);
+  cursor: grab;
+  transition: scale 200ms var(--ease-spring);
+}
+.bu-range::-webkit-slider-thumb:active {
+  scale: 1.15;
+  cursor: grabbing;
+}
+.bu-range::-moz-range-thumb {
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 7px solid var(--color-volt);
+  background: #000;
+  cursor: grab;
+}
+.bu-range:focus-visible {
+  outline: none;
+}
+.bu-range:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+/* a block that opens and closes by its own height */
+@utility fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 320ms var(--ease-out-soft), opacity 240ms ease-out, visibility 320ms;
+  & > * {
+    min-height: 0;
+    overflow: hidden;
+  }
+  &[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    visibility: visible;
+  }
+}
+/* the magnifier of the tab bar answers the finger */
+@keyframes bu-search-tap {
+  0% { transform: scale(1); }
+  35% { transform: scale(0.86) rotate(-14deg); }
+  70% { transform: scale(1.08) rotate(6deg); }
+  100% { transform: none; }
+}
+@utility search-tap {
+  animation: bu-search-tap 480ms var(--ease-out-soft);
+}
+
 /* ---------- native dialog as modal / bottom sheet ---------- */
 
 dialog.bu-dialog {
@@ -544,9 +619,10 @@ html:has(dialog.bu-dialog[open]) {
    The live map. Its paint (land, roads, labels) is in components/map/map-theme.ts; this
    block draws what sits on top of it: pins, bubbles and the sheet that opens on a pin.
 
-   One rule for colour: volt is for people (coaches) and for partner places; white is for
-   dated events; everything that is merely listed is small and grey. Depth comes from a
-   black outline around each pin, never from a drop shadow. Animations move `transform`
+   One rule for colour: volt is for people (coaches), for partner places and for the towns
+   one can open; white is for dated events; everything that is merely listed is small and
+   grey. Everything here reads in both themes: a volt tile always keeps its black outline,
+   the rest follows the theme's own surfaces. Animations move `transform`
    and `opacity` only. */
 
 .maplibregl-map {
@@ -554,13 +630,17 @@ html:has(dialog.bu-dialog[open]) {
 }
 .maplibregl-ctrl-attrib {
   font-size: 10.5px;
-  background: rgb(0 0 0 / 0.62) !important;
+  background: color-mix(in srgb, var(--color-base) 72%, transparent) !important;
+  color: var(--color-muted);
+}
+.maplibregl-ctrl-attrib-inner {
   color: var(--color-muted);
 }
 .maplibregl-ctrl-attrib a {
   color: var(--color-ink3) !important;
 }
-.maplibregl-ctrl-attrib-button {
+[data-theme="dark"] .maplibregl-ctrl-attrib-button,
+[data-theme="dark"] .maplibregl-ctrl-group button .maplibregl-ctrl-icon {
   filter: invert(1);
 }
 .maplibregl-ctrl-group {
@@ -576,9 +656,6 @@ html:has(dialog.bu-dialog[open]) {
 }
 .maplibregl-ctrl-group button + button {
   border-top: 1px solid var(--color-line) !important;
-}
-.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
-  filter: invert(1);
 }
 .maplibregl-ctrl-group button:hover {
   background: var(--color-sand2) !important;
@@ -647,7 +724,7 @@ html:has(dialog.bu-dialog[open]) {
 
 /* Every pin is a <button class="bu-pin" data-kind="…" data-partner data-active data-live>. */
 .bu-pin {
-  --pin-accent: var(--color-white);
+  --pin-accent: var(--color-ink);
   --pin-center: 50%;
   position: relative;
   display: block;
@@ -732,6 +809,10 @@ html:has(dialog.bu-dialog[open]) {
   background: var(--color-black);
   box-shadow: 0 0 0 2.5px var(--color-volt);
 }
+/* on a pale map volt needs an edge to stand out */
+[data-theme="light"] .bu-pin-avatar {
+  box-shadow: 0 0 0 2.5px var(--color-volt), 0 0 0 3.5px var(--color-black);
+}
 .bu-pin-avatar > img,
 .bu-pin-initials {
   display: flex;
@@ -786,7 +867,7 @@ html:has(dialog.bu-dialog[open]) {
   border-radius: 999px;
   background: var(--color-black);
   color: var(--color-white);
-  box-shadow: 0 0 0 1px var(--color-line2);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.18);
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.45;
@@ -869,11 +950,11 @@ html:has(dialog.bu-dialog[open]) {
   text-overflow: ellipsis;
   white-space: nowrap;
   transform: translateX(-50%);
-  color: var(--color-white);
+  color: var(--color-ink);
   font-size: 11px;
   font-weight: 700;
   line-height: 1.2;
-  text-shadow: 0 0 3px var(--color-black), 0 0 3px var(--color-black), 0 0 6px var(--color-black);
+  text-shadow: 0 0 3px var(--color-base), 0 0 3px var(--color-base), 0 0 6px var(--color-base);
   pointer-events: none;
 }
 .bu-map[data-zoom="near"] .bu-pin-name,
@@ -894,6 +975,9 @@ html:has(dialog.bu-dialog[open]) {
   color: var(--color-muted);
   box-shadow: 0 0 0 1.5px var(--color-line2);
 }
+[data-theme="light"] .bu-pin-dot {
+  background: var(--color-white);
+}
 /* a thumb-sized target around the smallest pins */
 .bu-pin-dot::after {
   content: "";
@@ -911,13 +995,13 @@ html:has(dialog.bu-dialog[open]) {
   border-radius: 10px;
 }
 .bu-pin:hover .bu-pin-dot {
-  color: var(--color-white);
+  color: var(--color-ink);
   box-shadow: 0 0 0 1.5px var(--color-muted);
 }
 .bu-pin[data-active="true"] .bu-pin-dot {
-  background: var(--color-white);
-  color: var(--color-black);
-  box-shadow: 0 0 0 2.5px var(--color-black);
+  background: var(--color-ink);
+  color: var(--color-base);
+  box-shadow: 0 0 0 2.5px var(--color-base);
 }
 
 /* -- event: a white label carrying its date */
@@ -943,7 +1027,7 @@ html:has(dialog.bu-dialog[open]) {
 
 /* -- bubbles: how many, and of what */
 .bu-cluster {
-  --mix-event: var(--color-white);
+  --mix-event: var(--color-ink);
   --mix-club: var(--color-ink3);
   --mix-street_workout: var(--color-muted);
   --mix-venue: var(--color-faint);
@@ -956,7 +1040,7 @@ html:has(dialog.bu-dialog[open]) {
   padding: 0;
   cursor: pointer;
   background: none;
-  color: var(--color-white);
+  color: var(--color-ink);
   animation: bu-pin-in 420ms var(--ease-spring) both;
   transition: transform 220ms var(--ease-spring);
   -webkit-tap-highlight-color: transparent;
@@ -984,7 +1068,7 @@ html:has(dialog.bu-dialog[open]) {
   height: var(--size, 48px);
   border-radius: 999px;
   background: var(--ring, var(--color-faint));
-  box-shadow: 0 0 0 2px var(--color-black);
+  box-shadow: 0 0 0 2px var(--color-base);
 }
 .bu-cluster-core {
   display: flex;
@@ -1094,6 +1178,160 @@ html:has(dialog.bu-dialog[open]) {
   scale: 0.84;
 }
 
+/* -- town: how many places, and its name. What the map shows from afar. */
+.bu-town {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-ink);
+  cursor: pointer;
+  animation: bu-pin-in 420ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 28ms);
+  -webkit-tap-highlight-color: transparent;
+}
+.maplibregl-marker[data-enter="split"] > .bu-town {
+  animation: bu-pin-split 440ms var(--ease-out-soft) both;
+}
+.maplibregl-marker[data-leaving="merge"] > .bu-town {
+  animation: bu-pin-merge 240ms var(--ease-in-out-soft) both;
+}
+.maplibregl-marker[data-leaving="out"] > .bu-town {
+  animation: bu-pin-out 200ms ease-in both;
+}
+.bu-town-count {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--color-paper);
+  box-shadow: inset 0 0 0 2px var(--color-volt-edge), 0 0 0 3px color-mix(in srgb, var(--color-base) 55%, transparent);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: transform 220ms var(--ease-spring), background-color 160ms, color 160ms;
+}
+.bu-town-name {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-base) 78%, transparent);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.bu-town:hover .bu-town-count,
+.bu-town:focus-visible .bu-town-count {
+  background: var(--color-volt);
+  color: var(--color-black);
+  transform: scale(1.1);
+}
+.bu-town:active .bu-town-count {
+  transform: scale(0.94);
+}
+.bu-town:focus-visible {
+  outline-offset: 5px;
+  border-radius: 18px;
+}
+/* several towns: a second ring behind */
+.bu-town[data-group="true"] .bu-town-count {
+  box-shadow: inset 0 0 0 2px var(--color-volt-edge), 0 0 0 4px color-mix(in srgb, var(--color-base) 70%, transparent), 0 0 0 5.5px var(--color-volt-line);
+}
+
+/* -- what floats over the map: an opaque surface with a hairline, and on white a soft shadow */
+.bu-float {
+  border: 1px solid var(--color-line2);
+  background: var(--color-paper);
+}
+[data-theme="light"] .bu-float {
+  border-color: var(--color-line);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.07), 0 8px 24px -12px rgb(0 0 0 / 0.22);
+}
+
+/* -- the sky: a light veil of today's weather, never in the way of a tap */
+.bu-sky {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  animation: bu-fade 900ms ease-out both;
+}
+.bu-sky > span {
+  position: absolute;
+  pointer-events: none;
+}
+.bu-sky-sun {
+  right: -180px;
+  top: -200px;
+  width: 620px;
+  height: 620px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0.08) 45%, transparent);
+  animation: bu-sky-breathe 7s ease-in-out infinite;
+}
+[data-theme="light"] .bu-sky-sun {
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.5) 40%, transparent);
+}
+.bu-sky-night {
+  inset: 0;
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.42), transparent 55%);
+}
+[data-theme="light"] .bu-sky-night {
+  background: linear-gradient(to bottom, rgb(20 20 18 / 0.22), rgb(20 20 18 / 0.03) 55%);
+}
+.bu-sky-cloud {
+  left: -60%;
+  top: var(--y, 4%);
+  width: 620px;
+  height: 210px;
+  border-radius: 999px;
+  background: radial-gradient(closest-side, rgb(190 190 186 / 0.2), transparent);
+  animation: bu-sky-drift var(--t, 70s) linear var(--d, 0s) infinite;
+  will-change: transform;
+}
+.bu-sky-cloud[data-n="2"] {
+  --y: 26%;
+  --t: 95s;
+  --d: -40s;
+}
+.bu-sky-cloud[data-n="1"] {
+  --d: -22s;
+}
+.bu-sky-cloud[data-n="3"] {
+  --y: 54%;
+  --t: 120s;
+  --d: -75s;
+}
+[data-theme="light"] .bu-sky-cloud {
+  background: radial-gradient(closest-side, rgb(92 92 88 / 0.13), transparent);
+}
+.bu-sky[data-kind="fog"] .bu-sky-cloud {
+  width: 1100px;
+  height: 320px;
+}
+@keyframes bu-sky-breathe {
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+@keyframes bu-sky-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(260vw); }
+}
+
 /* -- the visitor */
 .bu-pin-me {
   position: relative;
@@ -1102,6 +1340,7 @@ html:has(dialog.bu-dialog[open]) {
   border-radius: 999px;
   background: var(--color-volt);
   border: 3px solid var(--color-white);
+  box-shadow: 0 0 0 1.5px rgb(0 0 0 / 0.55);
 }
 .bu-pin-me::after {
   content: "";
@@ -1185,6 +1424,9 @@ html:has(dialog.bu-dialog[open]) {
 .bu-sheet[data-snap="full"] .bu-sheet-body {
   overflow-y: auto;
 }
+[data-theme="light"] .bu-sheet {
+  box-shadow: 0 -10px 40px -18px rgb(0 0 0 / 0.28);
+}
 @media (min-width: 768px) {
   .bu-sheet-scrim {
     display: none;
@@ -1198,7 +1440,7 @@ html:has(dialog.bu-dialog[open]) {
     height: auto !important;
     max-height: calc(100% - 192px);
     border-radius: 28px;
-    box-shadow: 0 0 0 1px var(--color-line2);
+    box-shadow: 0 0 0 1px var(--color-line2) !important;
     /* the component's own transform is for the bottom sheet: the panel slides with `translate` */
     transform: none !important;
     animation: bu-panel-in 340ms var(--ease-out-soft) backwards;

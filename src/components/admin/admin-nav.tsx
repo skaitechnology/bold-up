@@ -2,29 +2,38 @@
 
 import Link from "next/link";
 import { clsx } from "clsx";
-import { Building2, CalendarDays, LayoutDashboard, Settings, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { Building2, CalendarDays, LayoutDashboard, MessageSquareText, Settings, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
 import { useI18n } from "@/lib/i18n/client";
 
 /**
  * Back-office navigation: a sidebar on desktop, a scrollable row of pills on phones.
  * The current section is white with a volt mark; the count of files waiting is the one volt badge.
  */
-export function AdminNav({ pending, orientation }: { pending: number; orientation: "vertical" | "horizontal" }) {
+export function AdminNav({ pending, reported, orientation }: { pending: number; reported: number; orientation: "vertical" | "horizontal" }) {
   const { t } = useI18n();
   const pathname = usePathname();
   const nav = t.admin.nav;
+  const navRef = useRef<HTMLElement>(null);
+  // phones: the row of pills scrolls to the current section
+  useEffect(() => {
+    const row = navRef.current;
+    const current = row?.querySelector<HTMLElement>("[aria-current=page]");
+    if (row && current) row.scrollTo({ left: current.offsetLeft - 16 });
+  }, [pathname]);
   const vertical = orientation === "vertical";
   const items: { href: string; label: string; icon: LucideIcon; badge?: number; exact?: boolean }[] = [
     { href: "/admin", label: nav.dashboard, icon: LayoutDashboard, exact: true },
     { href: "/admin/coachs", label: nav.coaches, icon: UserCheck, badge: pending },
     { href: "/admin/salles", label: nav.venues, icon: Building2 },
     { href: "/admin/evenements", label: t.events.admin.nav, icon: CalendarDays },
+    { href: "/admin/avis", label: t.reviews.admin.nav, icon: MessageSquareText, badge: reported },
     { href: "/admin/utilisateurs", label: nav.users, icon: Users },
     { href: "/admin/reglages", label: nav.settings, icon: Settings },
   ];
   return (
-    <nav aria-label={t.common.nav.admin} className={vertical ? "space-y-1" : "no-scrollbar flex gap-2 overflow-x-auto px-4 pb-3 pt-0.5"}>
+    <nav ref={navRef} aria-label={t.common.nav.admin} className={vertical ? "space-y-1" : "no-scrollbar relative flex gap-2 overflow-x-auto px-4 pb-3 pt-0.5"}>
       {items.map((item) => {
         const active = item.exact ? pathname === item.href : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (

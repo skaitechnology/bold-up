@@ -19,15 +19,16 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t.admin.venues.title };
 }
 
-const FAMILIES = ["salles", "clubs", "street"] as const;
+const FAMILIES = ["salles", "clubs", "street", "partenaires"] as const;
 type Family = (typeof FAMILIES)[number];
-const familyOf = (category: string): Family => (category === "club" ? "clubs" : category === "street_workout" ? "street" : "salles");
+const familyOf = (category: string): Exclude<Family, "partenaires"> => (category === "club" ? "clubs" : category === "street_workout" ? "street" : "salles");
 
 export default async function AdminVenuesPage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
   const [params, { t, locale }, { venues: allVenues, inquiries }, sports] = await Promise.all([searchParams, getI18n(), listVenuesAdmin(), listSports()]);
   const v = t.admin.venues;
   const family = (FAMILIES as readonly string[]).includes(params.type ?? "") ? (params.type as Family) : null;
-  const venues = family ? allVenues.filter((venue) => familyOf(venue.category) === family) : allVenues;
+  const isPartner = (venue: { partner_status: string }) => venue.partner_status === "partner";
+  const venues = family === "partenaires" ? allVenues.filter(isPartner) : family ? allVenues.filter((venue) => familyOf(venue.category) === family) : allVenues;
   const count = (key: Family) => allVenues.filter((venue) => familyOf(venue.category) === key).length;
   const sportOptions = sports.map(({ slug, name_fr, name_en }) => ({ slug, name_fr, name_en }));
   const tabs = [
@@ -35,6 +36,7 @@ export default async function AdminVenuesPage({ searchParams }: { searchParams: 
     { key: "salles" as const, label: v.filterGyms, total: count("salles") },
     { key: "clubs" as const, label: v.filterClubs, total: count("clubs") },
     { key: "street" as const, label: v.filterSpots, total: count("street") },
+    { key: "partenaires" as const, label: v.filterPartners, total: allVenues.filter(isPartner).length },
   ];
   return (
     <div className="space-y-6">
@@ -72,6 +74,9 @@ export default async function AdminVenuesPage({ searchParams }: { searchParams: 
                   <Badge tone={venue.partner_status === "partner" ? "gold" : "outline"} size="sm">
                     {venue.partner_status === "partner" ? v.partner : v.listed}
                   </Badge>
+                  {venue.partner_status === "partner" ? (
+                    <span className="max-w-full truncate text-[12.5px] text-muted">{venue.partner_offer || v.noOffer}</span>
+                  ) : null}
                   <Badge tone="outline" size="sm">
                     {venue.claim_status === "claimed" ? v.claimed : v.unclaimed}
                   </Badge>

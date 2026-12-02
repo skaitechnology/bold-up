@@ -1,21 +1,23 @@
 import Link from "next/link";
-import { ArrowUpRight, Building2, CalendarCheck, ChevronRight, CircleCheck, CircleX, FileSearch, Hourglass, Inbox, UserCheck, Users, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, Building2, CalendarCheck, ChevronRight, CircleCheck, CircleX, FileSearch, Flag, HandHeart, Hourglass, Inbox, UserCheck, Users, type LucideIcon } from "lucide-react";
 import { DemoBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Avatar, EmptyState, PageHeader } from "@/components/ui/misc";
-import { getAdminStats, listRecentActivity, listReviewQueue, listVenuesAdmin } from "@/lib/data/admin";
+import { countReportedReviews, countSapWaiting, getAdminStats, listRecentActivity, listReviewQueue, listVenuesAdmin } from "@/lib/data/admin";
 import { formatDate, formatDateTimeCompact } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { mediaUrl } from "@/lib/media";
 
 /** Overview of the platform: counts read from the database, the files to review, what happened lately. */
 export default async function AdminDashboardPage() {
-  const [{ t, locale }, stats, queue, activity, { inquiries, venues }] = await Promise.all([
+  const [{ t, locale }, stats, queue, activity, { inquiries, venues }, reported, sapToReview] = await Promise.all([
     getI18n(),
     getAdminStats(),
     listReviewQueue(),
     listRecentActivity(),
     listVenuesAdmin(),
+    countReportedReviews(),
+    countSapWaiting(),
   ]);
   const d = t.admin.dashboard;
   const ACTIVITY: Record<string, keyof typeof d.activity> = {
@@ -33,12 +35,17 @@ export default async function AdminDashboardPage() {
     "qualification.declared": "qualificationDeclared",
     "user.suspend": "userSuspend",
     "user.reinstate": "userReinstate",
+    review_hide: "reviewHide",
+    review_publish: "reviewPublish",
+    review_dismiss: "reviewDismiss",
     "account.deletion_requested": "deletionRequested",
   };
   const activityLabel = (action: string) => d.activity[ACTIVITY[action] ?? "other"];
   const tiles: { label: string; value: number; icon: LucideIcon; href: string; accent?: boolean }[] = [
     { label: d.stats.pending, value: stats.coachesPending, icon: Hourglass, href: "/admin/coachs?statut=awaiting_review", accent: stats.coachesPending > 0 },
     { label: d.stats.documents, value: stats.documentsToReview, icon: FileSearch, href: "/admin/coachs?statut=awaiting_review", accent: stats.documentsToReview > 0 },
+    { label: t.admin.sap.toReview, value: sapToReview, icon: HandHeart, href: "/admin/coachs?sap=waiting", accent: sapToReview > 0 },
+    { label: t.reviews.admin.stat, value: reported, icon: Flag, href: "/admin/avis?filtre=signales", accent: reported > 0 },
     { label: d.stats.coaches, value: stats.coachesTotal, icon: UserCheck, href: "/admin/coachs" },
     { label: d.stats.approved, value: stats.coachesApproved, icon: CircleCheck, href: "/admin/coachs?statut=approved" },
     { label: d.stats.rejected, value: stats.coachesRejected, icon: CircleX, href: "/admin/coachs?statut=rejected" },
@@ -52,7 +59,7 @@ export default async function AdminDashboardPage() {
       <PageHeader title={d.title} text={d.text} />
 
       {/* figures side by side, separated by hairlines: what waits for a decision is volt */}
-      <ul className="stagger grid grid-cols-2 gap-px overflow-hidden rounded-[24px] border border-line bg-line lg:grid-cols-4">
+      <ul className="stagger grid grid-cols-2 gap-px overflow-hidden rounded-[24px] border border-line bg-line lg:grid-cols-5">
         {tiles.map((tile) => (
           <li key={tile.label} className="bg-base">
             <Link href={tile.href} className="press group block h-full p-5 transition-colors hover:bg-paper focus-visible:!rounded-none md:p-6" data-testid="admin-stat">

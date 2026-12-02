@@ -11,92 +11,81 @@ const mapReady = async (page: import("@playwright/test").Page) => {
   await expect(page.getByTestId("map").first()).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
 };
 
-test("V2 home — one question, a magnifier, and the events right under it", async ({ page }) => {
+test("home — one question, one magnifier, coaches then events", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("h1")).toHaveText("Trouver mon COACH");
-
-  // "Évènements" is the section that directly follows the hero
+  await expect(page.locator("h1")).toContainText("À la recherche de mon coach…");
   expect(
     await page.evaluate(() => {
-      const title = document.querySelector("h1");
-      const events = document.querySelector('[data-testid="home-events"]');
-      return Boolean(title && events && title.compareDocumentPosition(events) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const at = (selector: string) => document.querySelector(selector)!;
+      const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return follows(at("h1"), at('[data-testid="home-coaches"]')) && follows(at('[data-testid="home-coaches"]'), at('[data-testid="home-events"]'));
     }),
   ).toBe(true);
-  await expect(page.getByTestId("home-events").getByTestId("event-card").first()).toBeVisible();
-
-  // the magnifier shows every discipline with its icon, and the filters
-  await expect(page.getByTestId("home-finder")).toHaveCount(0);
-  await page.getByTestId("home-search-open").click();
-  const finder = page.getByTestId("home-finder");
-  // discipline families and their sub-categories
-  expect(await finder.locator('[data-testid^="home-sport-"]').count()).toBeGreaterThanOrEqual(10);
-  await expect(finder.locator('[data-testid^="home-sport-"] svg').first()).toBeVisible();
-  for (const label of ["Rayon", "Budget par séance", "Disponibilité", "Lieu de séance", "Trier par"]) {
-    await expect(finder.getByText(label, { exact: true })).toBeVisible();
-  }
-
-  // filters travel to the results
-  await finder.getByTestId("home-sport-boxe").click();
-  await finder.getByRole("button", { name: "Le week-end" }).click();
-  await finder.getByRole("button", { name: "Prix", exact: true }).click();
-  await page.getByTestId("home-search").click();
-  await page.waitForURL(/\/coachs\?/);
-  const url = new URL(page.url());
-  expect(url.searchParams.get("sport")).toBe("boxe");
-  expect(url.searchParams.get("dispo")).toBe("weekend");
-  expect(url.searchParams.get("tri")).toBe("prix");
-
-  // the same panel finds a club, a street workout spot or an event
-  await page.goto("/");
-  await page.getByTestId("home-search-open").click();
-  await page.getByTestId("home-kind-event").click();
-  await page.getByTestId("home-search").click();
-  await page.waitForURL(/\/evenements/);
-  await expect(page.getByTestId("event-count")).toContainText("13");
+  await expect(page.getByTestId("home-events").getByTestId("event-card")).toHaveCount(4);
+  await expect(page.locator('[data-testid^="sport-"]')).toHaveCount(0);
+  await expect(page.getByTestId("home-places")).toHaveCount(0);
 });
 
-test("V2 map — portraits, coloured pins, bubbles that open, filters and previews in place", async ({ page }) => {
+test("theme and results layout are remembered", async ({ page }) => {
+  await page.goto("/recherche?type=coachs");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await page.getByTestId("theme-toggle").first().click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.getByTestId("view-list").click();
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByTestId("view-list")).toHaveAttribute("aria-pressed", "true");
+});
+
+test("budget sliders filter live and travel in the address", async ({ page }) => {
+  await page.goto("/recherche?type=coachs");
+  await page.getByTestId("filters-open").click();
+  const slider = page.getByTestId("filter-session-price").getByRole("slider").last();
+  await slider.focus();
+  for (let i = 0; i < 34; i++) await page.keyboard.press("ArrowLeft");
+  await expect(page.getByTestId("filter-session-price")).toContainText("30");
+  await page.getByTestId("filters-apply").click();
+  await expect(page).toHaveURL(/prix=30/);
+});
+
+test("« Bientôt » opens nothing", async ({ page }) => {
+  await page.goto("/");
+  await page.getByTestId("nav-soon").first().click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText("Bientôt disponible.")).toBeVisible();
+  await page.goto("/activite");
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("map — towns first, then one town's places, the tilted view and back", async ({ page }) => {
   await page.goto("/carte");
   await mapReady(page);
+  // places only, partners first; five filters
+  await expect(page.locator('[data-testid^="map-filter-"]')).toHaveCount(5);
+  await expect(page.getByTestId("map-filter-partners")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator('.bu-pin[data-kind="coach"], .bu-pin[data-kind="event"]')).toHaveCount(0);
 
-  // coaches are their portrait; everything else has its own pin, or sits in a counted bubble
-  await expect(page.locator('.bu-pin[data-kind="coach"] .bu-pin-avatar img').first()).toBeVisible();
-  await expect(page.getByTestId("explore-count")).toContainText("résultats");
-  const bubbles = page.locator(".bu-cluster");
-  await expect(bubbles.first()).toBeVisible();
+  // from afar: towns, never a place
+  const town = page.locator('[data-testid="town-marker"][data-town="Créteil"]');
+  await expect(town).toBeVisible();
+  await expect(page.locator(".bu-pin")).toHaveCount(0);
 
-  // a bubble opens up: the camera moves in and its pins come apart
-  const pinsBefore = await page.locator(".bu-pin").count();
-  await bubbles.first().click();
-  await expect.poll(() => page.locator(".bu-pin").count(), { timeout: 10_000 }).toBeGreaterThan(pinsBefore);
+  // a town opens: its places, and no other town
+  await town.click();
+  await expect(page.getByTestId("town-chip")).toContainText("Créteil");
+  await expect(page.locator(".bu-pin").first()).toBeVisible();
+  await expect(page.getByTestId("town-marker")).toHaveCount(0);
 
-  // quick filter: street workout spots only (and the address can be shared)
-  await page.getByTestId("layer-spots").click();
-  await expect(page.getByTestId("explore-count")).toContainText("10 résultats");
-  await expect(page.locator('.bu-pin[data-kind="coach"]')).toHaveCount(0);
-  await expect(page).toHaveURL(/couche=street-workout/);
+  // a place: its sheet, a tilted camera, and the way back to flat
+  await page.locator(".bu-pin").first().click();
+  await expect(page.getByTestId("map-preview")).toBeVisible();
+  await page.getByTestId("map-2d").click();
+  await expect(page.getByTestId("map-2d")).toHaveCount(0);
 
-  // something nearby is chosen: its pin is selected and its preview opens on the map
-  await page.getByTestId("explore-rail").locator("button").first().click();
-  const preview = page.getByTestId("map-preview");
-  await expect(preview).toBeVisible();
-  await expect(page.locator('.bu-pin[data-active="true"]')).toHaveCount(1);
-  await expect(page).toHaveURL(/\/carte/); // still on the map
-  await preview.getByRole("link", { name: "Voir la fiche" }).click();
-  await page.waitForURL(/\/street-workout\/.+/);
-  await expect(page.getByTestId("place-name")).toBeVisible();
-
-  // a discipline filter keeps the coaches, clubs and events of that sport
-  await page.goto("/carte?sport=boxe");
-  await mapReady(page);
-  await expect(page.locator('.bu-pin[data-kind="coach"]')).toHaveCount(2);
-  await expect(page.locator('.bu-pin[data-kind="street_workout"]')).toHaveCount(0);
-
-  // events carry their date on the map
-  await page.goto("/carte?couche=evenements");
-  await mapReady(page);
-  await expect(page.locator('.bu-pin[data-kind="event"] .bu-pin-label').first()).toBeVisible();
+  // back to the towns
+  await page.keyboard.press("Escape");
+  await page.getByTestId("town-chip").click();
+  await expect(page.getByTestId("town-marker").first()).toBeVisible();
 });
 
 test("V2 places — clubs and street workout spots have their own filters and pages", async ({ page }) => {

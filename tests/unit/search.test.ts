@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { COMMUNES, DEFAULT_PLACE, distanceKm, findCommune, jitter, searchCommunes } from "@/lib/geo";
+import { matchScore, rank } from "@/lib/text-search";
 import { DISCIPLINE_FAMILIES, familyOfSport, familySports, groupSports } from "@/lib/disciplines";
 import { languageKey, listLanguages, searchCoaches, searchVenues, type CoachCard, type VenueCard } from "@/lib/search";
 import { availabilityWeekdays, buildSearchUrl, countActiveFilters, parseSearchParams } from "@/lib/search-params";
@@ -29,6 +30,7 @@ const coach = (over: Partial<CoachCard>): CoachCard => ({
   monthlyPriceCents: null,
   languages: [],
   specialties: [],
+  levels: [],
   sapApproved: false,
   diplomaVerified: false,
   distanceKm: null,
@@ -149,10 +151,37 @@ describe("advanced coach filters", () => {
   });
 });
 
+describe("budget, level and speciality", () => {
+  it("keeps the coaches whose prices fall in the chosen range", () => {
+    const a = coach({ slug: "a", minPriceCents: 3000, monthlyPriceCents: 20000, levels: ["beginner"], specialties: ["Perte de poids"] });
+    const b = coach({ slug: "b", minPriceCents: 9000, monthlyPriceCents: null });
+    const slugs = (filters: Parameters<typeof searchCoaches>[1]) => searchCoaches([a, b], filters).map((c) => c.slug);
+    expect(slugs({ minPriceCents: 5000 })).toEqual(["b"]);
+    expect(slugs({ minPriceCents: 2000, maxPriceCents: 4000 })).toEqual(["a"]);
+    expect(slugs({ maxMonthlyCents: 30000 })).toEqual(["a"]);
+    expect(slugs({ level: "beginner" })).toEqual(["a"]);
+    expect(slugs({ specialty: "perte de poids" })).toEqual(["a"]);
+  });
+});
+
+describe("keyword search", () => {
+  it("ignores case, accents and spaces, and accepts part of a word", () => {
+    for (const query of ["ines", "BENALI", "  inès   benali ", "benali ines", "nal"]) expect(matchScore(query, "Inès Benali")).toBeGreaterThan(0);
+    expect(matchScore("streetworkout", "Spot du lac", ["Street Workout"])).toBeGreaterThan(0);
+    expect(matchScore("natation", "Inès Benali", ["Yoga"])).toBe(0);
+  });
+  it("puts a name before a mention", () => {
+    expect(rank(["b", "a"], (x) => matchScore("yoga", x === "a" ? "Yoga Club" : "Salle", ["yoga"]))).toEqual(["a", "b"]);
+  });
+  it("opens the new category from a link shared before", () => {
+    expect(parseSearchParams({ famille: "yoga" }).family).toBe("mouvement");
+  });
+});
+
 describe("discipline families", () => {
   const sports = [
     { slug: "boxe", group_key: "combat" },
-    { slug: "musculation", group_key: "musculation" },
+    { slug: "musculation", group_key: "force" },
     { slug: "judo", group_key: "combat" },
     { slug: "marche", group_key: null },
     { slug: "inconnu", group_key: "does-not-exist" },
@@ -169,7 +198,7 @@ describe("discipline families", () => {
   it("groups sports by family in the family order, then the ungrouped ones on their own", () => {
     const groups = groupSports(sports);
     expect(groups.map((group) => [group.family?.key ?? null, group.sports.map((sport) => sport.slug)])).toEqual([
-      ["musculation", ["musculation"]],
+      ["force", ["musculation"]],
       ["combat", ["boxe", "judo"]],
       [null, ["marche"]],
       [null, ["inconnu"]],
@@ -221,7 +250,13 @@ describe("search URL", () => {
       place: { name: "Vincennes", lat: 48.8475, lng: 2.4392 },
       radiusKm: 5,
       maxPrice: 50,
-      showVenues: false,
+      minPrice: 20,
+      minMonthly: 100,
+      maxMonthly: 400,
+      specialty: "Perte de poids",
+      level: "beginner",
+      q: "léa",
+      kind: "coaches",
       availability: "weekend",
       location: "outdoor",
       language: "Anglais",
@@ -231,14 +266,20 @@ describe("search URL", () => {
       sort: "price",
     });
     const params = Object.fromEntries(new URL(url, "http://x").searchParams);
-    expect(params).toMatchObject({ sport: "boxe", rayon: "5", prix: "50", salles: "0", dispo: "weekend", lieu: "exterieur", langue: "anglais", sap: "1", diplome: "1", forfait: "1", tri: "prix" });
+    expect(params).toMatchObject({ sport: "boxe", rayon: "5", prix: "50", prix_min: "20", abo_min: "100", abo: "400", niveau: "beginner", type: "coachs", dispo: "weekend", lieu: "exterieur", langue: "anglais", sap: "1", diplome: "1", forfait: "1", tri: "prix" });
     expect(parseSearchParams(params)).toEqual({
       sport: "boxe",
       family: null,
       place: { name: "Vincennes", lat: 48.8475, lng: 2.4392, isMe: false },
       radiusKm: 5,
       maxPrice: 50,
-      showVenues: false,
+      minPrice: 20,
+      minMonthly: 100,
+      maxMonthly: 400,
+      specialty: "perte de poids",
+      level: "beginner",
+      q: "léa",
+      kind: "coaches",
       availability: "weekend",
       location: "outdoor",
       language: "anglais",
@@ -249,9 +290,9 @@ describe("search URL", () => {
     });
   });
   it("keeps a discipline family in the URL, unless a single discipline is chosen", () => {
-    expect(buildSearchUrl({ family: "combat" })).toBe("/coachs?famille=combat");
+    expect(buildSearchUrl({ family: "combat" })).toBe("/recherche?famille=combat");
     expect(parseSearchParams({ famille: "combat" })).toMatchObject({ family: "combat", sport: null });
-    expect(buildSearchUrl({ family: "combat", sport: "judo" })).toBe("/coachs?sport=judo");
+    expect(buildSearchUrl({ family: "combat", sport: "judo" })).toBe("/recherche?sport=judo");
     expect(parseSearchParams({ famille: "combat", sport: "judo" })).toMatchObject({ family: null, sport: "judo" });
     expect(parseSearchParams({ famille: "nope" }).family).toBeNull();
   });
@@ -272,8 +313,8 @@ describe("search URL", () => {
   it("defaults to Créteil and ignores invalid input", () => {
     const state = parseSearchParams({ sport: "<script>", lat: "999", lng: "abc", rayon: "7", prix: "-1", langue: "<b>", sap: "yes", lieu: "lune", famille: "<x>" });
     expect(state.place.name).toBe("Créteil");
-    expect(state).toMatchObject({ sport: null, family: null, radiusKm: null, maxPrice: null, showVenues: true, language: null, sap: false, location: null });
-    expect(buildSearchUrl({})).toBe("/coachs");
+    expect(state).toMatchObject({ sport: null, family: null, radiusKm: null, maxPrice: null, language: null, sap: false, location: null });
+    expect(buildSearchUrl({})).toBe("/recherche");
   });
   it("accepts a known town by name alone", () => {
     expect(parseSearchParams({ ville: "Vincennes" }).place.lat).toBeCloseTo(48.847, 2);

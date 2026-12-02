@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition, type CSSProperties } from "react";
 import { PeriodNav, ViewSwitch } from "@/components/calendar/controls";
 import { dayLabel, dayNumber, periodLabel, weekdayNarrow, weekdayShort } from "@/components/calendar/labels";
-import { Avatar } from "@/components/ui/misc";
 import { CountUp } from "@/components/ui/motion";
 import { toast } from "@/components/ui/toast";
 import { toggleBlockAction } from "@/lib/actions/pro";
@@ -15,24 +14,12 @@ import { estimateEarnings } from "@/lib/domain";
 import { formatDuration, formatPrice, formatTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { gridHours, isOpenHour, overlapsHour, parisDateKey, parisInstant, parisMinutes, type Rule } from "./agenda-utils";
-import { ImprintButton, ImprintLegend, type ImprintPolicy } from "./imprint";
 import { RequestRow } from "./request-row";
+import { SessionRow, type SheetCoach, type SheetSession } from "./session-sheet";
 
-export type AgendaSession = {
-  id: string;
-  startsAt: string;
-  endsAt: string;
-  durationMin: number;
-  priceCents: number;
-  status: "requested" | "accepted" | "completed";
+export type AgendaSession = SheetSession & {
   /** A request nobody answered before its start time. */
   expired: boolean;
-  customerId: string;
-  customerName: string;
-  service: string;
-  /** Where, already translated. */
-  location: string;
-  message: string | null;
 };
 
 type Props = {
@@ -43,7 +30,7 @@ type Props = {
   blocks: { id: string; starts_at: string; ends_at: string }[];
   daysOff: { from: DateKey; to: DateKey }[];
   rules: Rule[];
-  policy: ImprintPolicy;
+  coach: SheetCoach;
   initialView: CalendarView;
   initialDate: DateKey | null;
 };
@@ -60,7 +47,7 @@ const isHeld = (session: AgendaSession) => session.status === "accepted" || sess
  * « Mon agenda »: Jour / Semaine / Mois. The week is an hour grid where a tap closes or
  * reopens an hour; the day lists the sessions, the requests to answer and what the day earns.
  */
-export function Agenda({ today, nowIso, sessions, blocks, daysOff, rules, policy, initialView, initialDate }: Props) {
+export function Agenda({ today, nowIso, sessions, blocks, daysOff, rules, coach, initialView, initialDate }: Props) {
   const { t, locale } = useI18n();
   const p = t.pro.planning;
   const c = t.calendar;
@@ -176,27 +163,21 @@ export function Agenda({ today, nowIso, sessions, blocks, daysOff, rules, policy
                     />
                   </li>
                 ) : (
-                  <li key={session.id} className="flex items-center gap-3.5 py-4" data-testid="agenda-session" data-status={session.expired ? "expired" : session.status}>
-                    <div className="w-[62px] shrink-0">
-                      <p className={clsx("stat text-[21px]", session.expired ? "text-faint" : "text-ink")}>{formatTime(session.startsAt, locale)}</p>
-                      <p className="mt-1 text-[12px] tabular text-muted">{formatDuration(session.durationMin)}</p>
-                    </div>
-                    <Avatar name={session.customerName} size={42} />
-                    <div className="min-w-0 flex-1">
-                      <p className={clsx("truncate text-[15.5px] font-semibold", session.expired ? "text-muted" : "text-ink")}>{session.customerName}</p>
-                      <p className="truncate text-[13px] text-muted">
-                        {session.service} · {session.location}
-                        {session.expired ? ` · ${p.expired}` : session.status === "completed" ? ` · ${p.legend.done}` : ""}
-                      </p>
-                    </div>
-                    <p className={clsx("stat shrink-0 text-[18px]", session.expired ? "text-faint line-through" : "text-ink")}>{formatPrice(session.priceCents, locale)}</p>
-                    {session.expired ? null : <ImprintButton clientId={session.customerId} clientName={session.customerName} policy={policy} />}
+                  <li key={session.id}>
+                    <SessionRow
+                      session={session}
+                      coach={coach}
+                      nowIso={nowIso}
+                      dimmed={session.expired}
+                      sub={session.expired ? p.expired : session.status === "completed" ? p.legend.done : null}
+                      testId="agenda-session"
+                      status={session.expired ? "expired" : session.status}
+                    />
                   </li>
                 ),
               )}
             </ul>
           )}
-          {held.length ? <ImprintLegend className="mt-4" /> : null}
 
           {blockedHours.length ? (
             <div className="mt-6 flex flex-wrap items-center gap-2" data-testid="agenda-blocked">

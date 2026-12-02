@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { PageFade } from "@/components/ui/page-fade";
 import { Logo } from "@/components/brand/logo";
-import { LanguageSwitch } from "@/components/site/language-switch";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 /**
  * Sign-in and sign-up: the form on the left, one strong black-and-white image on the right
@@ -13,14 +13,14 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
       <div className="flex min-w-0 flex-col px-6 pb-10 pt-5 md:px-12 md:pt-8">
         <header className="flex items-center justify-between">
           <Logo />
-          <LanguageSwitch />
+          <ThemeToggle />
         </header>
         <main id="contenu" className="mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center py-10 md:py-14">
           <PageFade>{children}</PageFade>
         </main>
       </div>
 
-      <aside className="relative hidden overflow-hidden border-l border-line lg:block">
+      <aside data-theme="dark" className="relative hidden overflow-hidden border-l border-line lg:block">
         <img src="/demo/gym.jpg" alt="" className="absolute inset-0 h-full w-full object-cover brightness-[0.5] contrast-[1.1] grayscale" />
         {/* a black veil rising from the bottom keeps the headline readable on any part of the photo */}
         <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black via-black/55 to-black/10" />

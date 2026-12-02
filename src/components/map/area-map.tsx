@@ -30,7 +30,7 @@ export function PinMap({
   /** A partner place: drawn as its monogram on a volt tile, like on the main map. */
   partner?: boolean;
   /** What the pin stands for: decides its shape. */
-  kind?: Exclude<MapMarkerKind, "coach">;
+  kind?: Exclude<MapMarkerKind, "coach" | "town">;
   /** Colour key (a venue category, an event kind, or "partner" / "listed"). Defaults to the kind. */
   tone?: string;
   /** The place's category or the event's kind: decides the icon. Defaults to the tone when it names one. */

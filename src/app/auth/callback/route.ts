@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { homeFor, safeNext } from "@/lib/auth/session";
+import { destinationFor, safeNext } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createClient } from "@/lib/supabase/server";
 
@@ -41,5 +41,5 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut();
     return NextResponse.redirect(`${origin}/connexion?erreur=suspendu`);
   }
-  return NextResponse.redirect(`${origin}${next ?? homeFor(profile.role)}`);
+  return NextResponse.redirect(`${origin}${destinationFor(profile.role, next)}`);
 }

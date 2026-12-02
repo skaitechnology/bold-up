@@ -572,7 +572,7 @@ export function ageOn(birthDate: string | null | undefined, todayKey: string): n
   return years >= 16 && years <= 100 ? years : null;
 }
 
-/** The SAP badge (« Crédit d'impôt 50 % ») needs a `sap` document approved by an administrator: a declaration is not enough. */
+/** The SAP badge needs a `sap` document approved by an administrator: a declaration is not enough. */
 export function hasApprovedSap(documents: readonly { type_code: string; status: string }[]): boolean {
   return documents.some((document) => document.type_code === "sap" && document.status === "approved");
 }

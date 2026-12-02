@@ -59,18 +59,19 @@ export function FavoriteButton({
       aria-pressed={favorite}
       aria-label={label}
       title={label}
+      data-theme={variant === "overlay" ? "dark" : undefined}
       data-testid="favorite-toggle"
       className={clsx(
         "press inline-flex shrink-0 items-center justify-center rounded-full",
         variant === "overlay" && "h-10 w-10 bg-black/55 text-white ring-1 ring-inset ring-white/20 backdrop-blur hover:bg-black/75",
         variant === "outline" && "h-11 w-11 border border-line2 text-ink hover:border-ink hover:bg-sand",
         variant === "bare" && "h-10 w-10 text-ink2 hover:bg-sand2 hover:text-ink",
-        favorite && "!text-volt",
+        favorite && (variant === "overlay" ? "!text-(--color-volt-text)" : "!text-volt"),
         className,
       )}
     >
       {/* the heart pops each time it changes state */}
-      <Heart key={String(favorite)} size={18} aria-hidden className={clsx(favorite && "animate-scale-in fill-volt")} />
+      <Heart key={String(favorite)} size={18} aria-hidden className={clsx(favorite && (variant === "overlay" ? "animate-scale-in fill-(--color-volt-edge)" : "animate-scale-in fill-volt"))} />
     </button>
   );
 }

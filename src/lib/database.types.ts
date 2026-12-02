@@ -1083,6 +1083,12 @@ isOneToOne: false
 "coach_checklist_complete":
 { Args: { "p_checklist": Json }; Returns: boolean
                            },
+"coach_identity_complete":
+{ Args: { "p_coach_id": string }; Returns: boolean
+                           },
+"coach_open_conversation":
+{ Args: { "p_customer_id": string }; Returns: string
+                           },
 "delete_document":
 { Args: { "p_document_id": string }; Returns: string
                            },

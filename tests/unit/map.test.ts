@@ -3,9 +3,8 @@ import { centroid, clusterPoints, composition, nodeId, planTransitions, spread, 
 import { buildMarkers, coachMarker, placeMarker, type MapCoach, type MapPlace } from "@/components/map/markers";
 import { expandProgress, FLICK_VELOCITY, measureSnaps, releaseVelocity, resolveSnap, rubberBand, snapHeight } from "@/components/map/sheet-snap";
 import { demoCodeMatrix, demoOfferCode, ONLINE_SHOPS } from "@/lib/demo/partners";
-import { directionsHref, discoverRail, EXPLORE_LAYERS, LAYER_PARAM, mapHref, monogram, offerFlag, parseLayer, placeLayer } from "@/lib/explore";
+import { directionsHref, FILTER_PARAM, MAP_FILTERS, mapHref, matchesFilter, monogram, offerFlag, parseFilter, placeLayer } from "@/lib/explore";
 import { getDictionary } from "@/lib/i18n";
-import type { EventCard } from "@/lib/search";
 
 // ---------------------------------------------------------------- clustering
 
@@ -189,19 +188,28 @@ describe("bottom sheet snap points", () => {
 // ---------------------------------------------------------------- vocabulary, partners, rail
 
 describe("map vocabulary", () => {
-  it("offers every layer of the brief, each with its French URL value", () => {
-    expect([...EXPLORE_LAYERS]).toEqual(["all", "coaches", "venues", "clubs", "spots", "shops", "events"]);
-    for (const layer of EXPLORE_LAYERS) if (layer !== "all") expect(parseLayer(LAYER_PARAM[layer])).toBe(layer);
-    expect(parseLayer("boutiques")).toBe("shops");
-    expect(parseLayer("n-importe-quoi")).toBe("all");
-    expect(parseLayer(undefined)).toBe("all");
+  it("offers the five filters of the brief, in order, partners by default", () => {
+    expect([...MAP_FILTERS]).toEqual(["partners", "venues", "clubs", "spots", "shops"]);
+    for (const filter of MAP_FILTERS) expect(parseFilter(FILTER_PARAM[filter])).toBe(filter);
+    expect(parseFilter(undefined)).toBe("partners");
+    // older links to what the map no longer shows
+    expect(parseFilter("coachs")).toBe("partners");
+    expect(parseFilter("evenements")).toBe("partners");
+  });
+
+  it("filters places", () => {
+    expect(matchesFilter({ category: "shop", partner: true }, "partners")).toBe(true);
+    expect(matchesFilter({ category: "shop", partner: false }, "partners")).toBe(false);
+    expect(matchesFilter({ category: "school", partner: true }, "venues")).toBe(true);
+    expect(matchesFilter({ category: "club", partner: true }, "venues")).toBe(false);
   });
 
   it("builds links to the map", () => {
     expect(mapHref()).toBe("/carte");
     expect(mapHref({ layer: "spots" })).toBe("/carte?couche=street-workout");
-    expect(mapHref({ layer: "coaches", sport: "boxe" })).toBe("/carte?couche=coachs&sport=boxe");
-    expect(mapHref({ layer: "all", partners: true, id: "abc" })).toBe("/carte?partenaires=1&id=abc");
+    expect(mapHref({ layer: "coaches", sport: "boxe" })).toBe("/carte");
+    expect(mapHref({ layer: "events" })).toBe("/carte");
+    expect(mapHref({ layer: "all", partners: true, id: "abc" })).toBe("/carte?id=abc");
   });
 
   it("sorts each place category into its layer", () => {
@@ -214,16 +222,22 @@ describe("map vocabulary", () => {
   it("has every string in both languages", () => {
     const fr = getDictionary("fr").map;
     const en = getDictionary("en").map;
-    for (const layer of EXPLORE_LAYERS) {
-      expect(fr.layers[layer]).toBeTruthy();
-      expect(en.layers[layer]).toBeTruthy();
+    for (const filter of MAP_FILTERS) {
+      expect(fr.filters[filter]).toBeTruthy();
+      expect(en.filters[filter]).toBeTruthy();
+      expect(fr.places[filter](1)).toMatch(/^1 /);
+      expect(en.town.empty[filter]("Bagneux")).toContain("Bagneux");
     }
-    expect(fr.count(10)).toBe("10 résultats");
-    expect(fr.count(1)).toBe("1 résultat");
+    expect(MAP_FILTERS.map((filter) => fr.filters[filter])).toEqual(["Partenaires", "Salles de sport", "Clubs", "Street Workout", "Boutiques"]);
     expect(fr.sheet.viewPlace).toBe("Voir la fiche");
-    expect(fr.sheet.viewProfile).toBe("Voir le profil");
-    expect(fr.sheet.weekday(1)).toBe("L");
-    expect(en.sheet.weekdayName(7)).toBe("Sunday");
+  });
+
+  it("contracts the article of a town's name in French", () => {
+    const { town, weather, sheet } = getDictionary("fr").map;
+    expect(town.empty.clubs("Le Perreux-sur-Marne")).toContain("au Perreux-sur-Marne");
+    expect(town.list("Les Lilas")).toBe("Lieux aux Lilas");
+    expect(weather.label("Créteil", "8 °C", "Pluie")).toBe("Météo à Créteil : 8 °C, pluie");
+    expect(sheet.fromTown("1,2 km", "Ivry-sur-Seine")).toBe("à 1,2 km du centre d'Ivry-sur-Seine");
   });
 
   it("links to a route by coordinates only", () => {
@@ -334,47 +348,6 @@ describe("partner markers", () => {
     expect(coachMarker(coach({ lat: null }), "fr")).toBeNull();
     const markers = buildMarkers({ coaches: [coach({})], venues: [place({ category: "street_workout" }), place({ slug: "s", category: "shop" })] }, "fr");
     expect(markers.map((marker) => marker.kind)).toEqual(["street_workout", "venue", "coach"]);
-  });
-});
-
-describe("« À découvrir » rail", () => {
-  const near = (id: string, distanceKm: number | null) => ({ id, distanceKm });
-  const event = (id: string, startsOn: string, distanceKm: number): EventCard => ({ id, startsOn, distanceKm }) as EventCard;
-  const today = "2026-11-30";
-
-  it("puts partners first, then events starting soon, then whatever is nearest", () => {
-    const rail = discoverRail({
-      coaches: [near("coach-near", 0.2), near("coach-far", 6)],
-      places: [
-        { ...near("gym-near", 0.1), partner: false },
-        { ...near("partner-far", 5), partner: true },
-        { ...near("partner-near", 1), partner: true },
-      ],
-      events: [event("event-later", "2027-03-01", 0.3), event("event-soon", "2026-12-04", 9), event("event-today", "2026-11-30", 8)],
-      today,
-    });
-    expect(rail.map((item) => item.id)).toEqual(["partner-near", "partner-far", "event-today", "event-soon", "gym-near", "coach-near", "event-later", "coach-far"]);
-    expect(rail.map((item) => item.reason)).toEqual(["partner", "partner", "soon", "soon", "near", "near", "near", "near"]);
-  });
-
-  it("never lists the same thing twice and respects the limit", () => {
-    const places = Array.from({ length: 30 }, (_, index) => ({ ...near(`p${index}`, index), partner: index < 8 }));
-    const rail = discoverRail({ coaches: [], places, events: [], today, limit: 12 });
-    expect(rail).toHaveLength(12);
-    expect(new Set(rail.map((item) => item.id)).size).toBe(12);
-    // the partners beyond the first five are not lost: they come back by distance
-    expect(rail.filter((item) => item.reason === "partner")).toHaveLength(5);
-    expect(rail.map((item) => item.id)).toContain("p5");
-  });
-
-  it("leaves out of the “soon” group what has already started or is too far ahead", () => {
-    const rail = discoverRail({ coaches: [], places: [], events: [event("started", "2026-11-20", 1), event("in-a-month", "2026-12-30", 2)], today });
-    expect(rail.every((item) => item.reason === "near")).toBe(true);
-  });
-
-  it("puts things without a known distance last", () => {
-    const rail = discoverRail({ coaches: [near("unknown", null), near("known", 3)], places: [], events: [], today });
-    expect(rail.map((item) => item.id)).toEqual(["known", "unknown"]);
   });
 });
 

@@ -17,7 +17,7 @@ import type { CoachCard, SportRef } from "@/lib/search";
 // ---------------------------------------------------------------- cards (lists and maps)
 
 const CARD_COLUMNS =
-  "id, slug, display_name, headline, city, lat, lng, photo_path, service_radius_km, at_home, at_gym, outdoor, online, at_company, years_experience, is_demo, accepting_bookings, prices_hidden, min_price_cents, monthly_price_cents, monthly_sessions, languages, specialties, coach_sports(sports(id, slug, name_fr, name_en, icon, sort_order)), coach_qualifications(status), availability_rules(weekday)";
+  "id, slug, display_name, headline, city, lat, lng, photo_path, service_radius_km, at_home, at_gym, outdoor, online, at_company, years_experience, is_demo, accepting_bookings, prices_hidden, min_price_cents, monthly_price_cents, monthly_sessions, languages, specialties, levels, coach_sports(sports(id, slug, name_fr, name_en, icon, sort_order)), coach_qualifications(status), availability_rules(weekday)";
 
 type CardRow = {
   id: string;
@@ -44,6 +44,7 @@ type CardRow = {
   monthly_sessions: number | null;
   languages: string[] | null;
   specialties: string[] | null;
+  levels: string[] | null;
   coach_sports: { sports: (SportRef & { sort_order: number }) | null }[];
   coach_qualifications: { status: string }[];
   availability_rules: { weekday: number }[];
@@ -89,6 +90,7 @@ export function toCoachCard(row: CardRow, sapApproved: ReadonlySet<string> = new
     monthlyPriceCents: view.monthlyPriceCents,
     languages: view.languages,
     specialties: view.specialties,
+    levels: row.levels ?? [],
     sapApproved: sapApproved.has(row.id),
     diplomaVerified: row.coach_qualifications.some((qualification) => qualification.status === "verified"),
     distanceKm: null,

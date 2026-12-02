@@ -7,6 +7,7 @@ export function notificationText(row: Row, t: Dictionary, documentName: (code: s
   const n = t.common.notifications;
   const data = (row.data && typeof row.data === "object" ? row.data : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof data[key] === "string" ? (data[key] as string) : "");
+  const instant = (key: string) => (Number.isNaN(Date.parse(text(key))) ? "" : text(key));
   switch (row.kind) {
     case "booking_requested":
       return n.booking_requested(text("customer"), text("service"));
@@ -16,6 +17,15 @@ export function notificationText(row: Row, t: Dictionary, documentName: (code: s
       return n.booking_declined(text("by"));
     case "booking_cancelled":
       return n.booking_cancelled(text("by"));
+    case "booking_moved":
+      return n.booking_moved(text("by"), text("service"), instant("starts_at"));
+    case "booking_reminder":
+      // what the coach wrote, when they wrote something
+      return text("message") || n.booking_reminder(text("by"), text("service"), instant("starts_at"));
+    case "session_moved":
+      return instant("from") && instant("starts_at") ? t.pro.notifications.session_moved(text("customer"), instant("from"), instant("starts_at")) : n.fallback;
+    case "review_reported":
+      return n.review_reported;
     case "message_received":
       return n.message_received(text("from"));
     case "document_approved":

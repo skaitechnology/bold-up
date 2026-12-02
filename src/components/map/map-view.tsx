@@ -3,7 +3,7 @@
 import "maplibre-gl/dist/maplibre-gl.css";
 import { clsx } from "clsx";
 import { CalendarDays, Gift } from "lucide-react";
-import type { Map as MapLibreMap, Marker } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap, Marker } from "maplibre-gl";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { EventIcon, PlaceIcon } from "@/components/brand/kind-icon";
@@ -11,11 +11,13 @@ import { SportIcon } from "@/components/brand/sport-icon";
 import { MAP_STYLE_URL } from "@/lib/env";
 import { monogram } from "@/lib/explore";
 import { initials } from "@/lib/format";
+import { isInside, outsideMask, type BBox, type CommuneGeometry } from "@/lib/communes";
 import { distanceKm, type LatLng } from "@/lib/geo";
+import { currentTheme, THEME_EVENT } from "@/lib/theme";
 import { centroid, clusterPoints, composition, nodeId, planTransitions, spread } from "./cluster";
-import { applyMapTheme, AREA_COLOR } from "./map-theme";
+import { applyMapTheme, buildingLayers, mapOverlay, showBuildings, showTownLabels } from "./map-theme";
 
-export type MapMarkerKind = "coach" | "venue" | "club" | "street_workout" | "event";
+export type MapMarkerKind = "coach" | "venue" | "club" | "street_workout" | "event" | "town";
 
 export type MapMarker = {
   id: string;
@@ -41,12 +43,27 @@ export type MapMarker = {
   flag?: string;
   /** A coach who currently accepts requests (real data): the ring pulses softly. */
   live?: boolean;
+  /** A town: how many places it holds. */
+  count?: number;
+  /** Accessible name, when it says more than the title. */
+  description?: string;
 };
 
 type Padding = { top: number; bottom: number; left: number; right: number };
 
 /** What a parent can ask the map to do (its own buttons, placed where it likes). */
 export type MapApi = { zoomBy: (delta: number) => void; fitAll: () => void; flyTo: (target: LatLng, minZoom?: number) => void };
+
+/** The area the camera frames. Changing `key` moves the camera there (and lays the map flat again). */
+export type MapFrame = {
+  key: string;
+  box: BBox;
+  maxZoom?: number;
+  /** The visitor is already there: the camera stays, only the way out (zooming out) is set. */
+  hold?: boolean;
+};
+/** A town's real border: what is outside it is dimmed. */
+export type MapBoundary = { code: string; geometry: CommuneGeometry; credit: string };
 
 type Props = {
   center: LatLng;
@@ -79,12 +96,23 @@ type Props = {
   focusOnSelect?: boolean;
   /** Flies to this marker. Change `nonce` to fly again to the same one. */
   focus?: { id: string; nonce: number } | null;
-  /** Tilts the camera and raises the buildings. */
+  /** Tilts the camera and raises the buildings. Leave undefined for a map that stays flat. */
   pitched?: boolean;
+  /** Frames an area, then lets the parent know when the visitor zooms out of it. */
+  frame?: MapFrame | null;
+  onLeaveFrame?: () => void;
+  boundary?: MapBoundary | null;
+  /** Hides the base map's own town names (the parent draws its town markers instead). */
+  hideTownLabels?: boolean;
+  /** The camera came to rest. `user`: moved by the visitor, not by a button or a selection. */
+  onRest?: (view: LatLng & { zoom: number; user: boolean }) => void;
+  minZoom?: number;
   /** Room taken by overlays (search bar, sheet), kept clear when framing and flying. */
   padding?: Partial<Padding>;
   /** Accessible name of a cluster bubble. */
   clusterLabel?: (count: number) => string;
+  /** The same for a bubble standing for several towns. */
+  townGroupLabel?: (count: number) => string;
   fallback: string;
   className?: string;
 };
@@ -112,14 +140,14 @@ const CLUSTER_MAX_ZOOM = 15.2;
 const LEAVE_MS = 240;
 
 /** People merge with people, partners with partners, everything else together: a portrait or a partner is never swallowed by a count of places. */
-type Family = "people" | "partner" | "place";
-const isPartnerPlace = (marker: MapMarker) => Boolean(marker.partner) && marker.kind !== "coach" && marker.kind !== "event";
-const familyOf = (marker: MapMarker): Family => (marker.kind === "coach" ? "people" : isPartnerPlace(marker) ? "partner" : "place");
+type Family = "people" | "partner" | "place" | "town";
+const isPartnerPlace = (marker: MapMarker) => Boolean(marker.partner) && marker.kind !== "coach" && marker.kind !== "event" && marker.kind !== "town";
+const familyOf = (marker: MapMarker): Family => (marker.kind === "coach" ? "people" : marker.kind === "town" ? "town" : isPartnerPlace(marker) ? "partner" : "place");
 
 /** What a bubble of places is made of, most notable first. */
 const MIX_ORDER = ["event", "club", "street_workout", "venue", "shop"] as const;
 type Mix = (typeof MIX_ORDER)[number];
-const mixOf = (marker: MapMarker): Mix => (marker.kind === "venue" ? (marker.icon === "shop" ? "shop" : "venue") : marker.kind === "coach" ? "venue" : marker.kind);
+const mixOf = (marker: MapMarker): Mix => (marker.kind === "venue" ? (marker.icon === "shop" ? "shop" : "venue") : marker.kind === "coach" || marker.kind === "town" ? "venue" : marker.kind);
 
 function groupMarkers(map: MapLibreMap, markers: MapMarker[], activeId: string | null | undefined, enabled: boolean | "places"): MapMarker[][] {
   if (!enabled || map.getZoom() >= CLUSTER_MAX_ZOOM) return markers.map((marker) => [marker]);
@@ -134,15 +162,18 @@ function groupMarkers(map: MapLibreMap, markers: MapMarker[], activeId: string |
 
 /** Everything about a marker that changes how it is drawn. */
 const markerSignature = (marker: MapMarker) =>
-  `${marker.id}@${marker.lat},${marker.lng}:${marker.kind}:${marker.label}:${marker.tone ?? ""}:${marker.icon ?? ""}:${marker.photo ?? ""}:${marker.partner ? 1 : 0}:${marker.monogram ?? ""}:${marker.flag ?? ""}:${marker.offer ? 1 : 0}:${marker.live ? 1 : 0}:${marker.title}`;
+  `${marker.id}@${marker.lat},${marker.lng}:${marker.kind}:${marker.label}:${marker.tone ?? ""}:${marker.icon ?? ""}:${marker.photo ?? ""}:${marker.partner ? 1 : 0}:${marker.monogram ?? ""}:${marker.flag ?? ""}:${marker.offer ? 1 : 0}:${marker.live ? 1 : 0}:${marker.count ?? ""}:${marker.title}`;
 const nodeSignature = (node: Node) => `${node.id}@${node.lat},${node.lng}${node.leavingUntil ? "~" : ""}>${node.items.map(markerSignature).join("+")}`;
 const NO_MARKERS: MapMarker[] = [];
+const CREDIT =
+  '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>';
 
 /** Where the picture of a pin sits inside its element (pins with a caption are anchored on the picture, not on the whole block). */
-const PICTURE_CENTER = { coach: 25, partner: 20 } as const;
+const PICTURE_CENTER = { coach: 25, partner: 20, town: 20 } as const;
 
 function anchorOf(items: MapMarker[]): { anchor: "top" | "center"; offset: [number, number] } {
   const first = items[0]!;
+  if (first.kind === "town") return { anchor: "top", offset: [0, -PICTURE_CENTER.town] };
   if (items.length > 1) return { anchor: "center", offset: [0, 0] };
   if (first.kind === "coach") return { anchor: "top", offset: [0, -PICTURE_CENTER.coach] };
   if (isPartnerPlace(first)) return { anchor: "top", offset: [0, -PICTURE_CENTER.partner] };
@@ -152,6 +183,7 @@ function anchorOf(items: MapMarker[]): { anchor: "top" | "center"; offset: [numb
 /** Half the room a pin or a bubble needs on screen, used to nudge apart those that would cover each other. */
 function roomOf(items: MapMarker[]): number {
   const first = items[0]!;
+  if (first.kind === "town") return 32;
   if (items.length > 1) return familyOf(first) === "place" ? 27 : 30;
   if (first.kind === "coach") return 29;
   if (isPartnerPlace(first)) return 25;
@@ -167,6 +199,14 @@ const zoomBand = (zoom: number) => (zoom >= 13.3 ? "near" : zoom >= 11.5 ? "mid"
 function Pin({ item, active, onClick }: { item: MapMarker; active: boolean; onClick: () => void }) {
   const category = item.icon ?? (item.kind === "venue" ? "gym" : item.kind);
   const partner = isPartnerPlace(item);
+  if (item.kind === "town") {
+    return (
+      <button type="button" className="bu-town" data-testid="town-marker" data-town={item.title} aria-label={item.description ?? item.title} onClick={onClick}>
+        <span className="bu-town-count">{item.count ?? 0}</span>
+        <span className="bu-town-name">{item.title}</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -236,6 +276,17 @@ function Cluster({ items, label, onClick }: { items: MapMarker[]; label: string;
   const family = familyOf(items[0]!);
   const shared = { type: "button" as const, className: "bu-cluster", "data-family": family, "aria-label": label, title: label, "data-testid": "pin-cluster", onClick };
 
+  // towns too close to stand apart from this far: how many places they hold together
+  if (family === "town") {
+    return (
+      <button type="button" className="bu-town" data-group="true" data-testid="town-group" aria-label={label} title={label} onClick={onClick}>
+        <span className="bu-town-count">{items.reduce((sum, item) => sum + (item.count ?? 0), 0)}</span>
+        <span className="bu-town-name">
+          {items[0]!.title} +{items.length - 1}
+        </span>
+      </button>
+    );
+  }
   // people: a face in front, another behind it, and how many they are
   if (family === "people") {
     const [front, behind] = items;
@@ -289,7 +340,7 @@ function Cluster({ items, label, onClick }: { items: MapMarker[]; label: string;
 
 /**
  * The live map (MapLibre GL + OpenStreetMap data served by OpenFreeMap), in BoldUP's own
- * colours. Pins are real DOM elements rendered by React: coach portraits in a volt ring,
+ * colours and in both themes. Pins are real DOM elements rendered by React: coach portraits in a volt ring,
  * partner places as branded volt tiles, everything else small and grey, events as dated
  * labels. Pins that would overlap merge into bubbles that visibly split and merge as the
  * camera moves in and out.
@@ -312,8 +363,15 @@ export function MapView({
   focusOnSelect,
   focus,
   pitched,
+  frame,
+  onLeaveFrame,
+  boundary,
+  hideTownLabels,
+  onRest,
+  minZoom = 8,
   padding,
   clusterLabel,
+  townGroupLabel,
   fallback,
   className,
 }: Props) {
@@ -329,18 +387,33 @@ export function MapView({
   /** The pin just tapped: the camera flies to it once the parent has made it the active one. */
   const pendingFocus = useRef<string | null>(null);
   const framedOnce = useRef(false);
-  const live = useRef({ onSelect, markers, activeId, cluster, padding });
+  /** True while the camera moves because the app asked for it. */
+  const scripted = useRef(false);
+  /** The last camera move already settled the tilt: the tilt effect has nothing to do. */
+  const tiltDone = useRef(false);
+  /** Zoom at which the framed area fills the screen. */
+  const frameZoom = useRef<number | null>(null);
+  const live = useRef({ onSelect, markers, activeId, cluster, padding, pitched, onLeaveFrame, onRest });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [nodes, setNodes] = useState<Node[]>([]);
 
   useEffect(() => {
-    live.current = { onSelect, markers, activeId, cluster, padding };
+    live.current = { onSelect, markers, activeId, cluster, padding, pitched, onLeaveFrame, onRest };
   });
 
   const framePadding = useCallback((): Padding => {
     const extra = live.current.padding ?? {};
     return { top: 70 + (extra.top ?? 0), bottom: 70 + (extra.bottom ?? 0), left: 60 + (extra.left ?? 0), right: 60 + (extra.right ?? 0) };
+  }, []);
+
+  /** Moves the camera on the app's behalf. Reduced motion is respected: MapLibre then jumps instead of flying. */
+  const drive = useCallback((move: (map: MapLibreMap) => void) => {
+    const map = mapRef.current;
+    if (!map) return;
+    scripted.current = true;
+    move(map);
+    scripted.current = map.isMoving();
   }, []);
 
   const commit = useCallback((next: Node[]) => {
@@ -388,13 +461,18 @@ export function MapView({
     // pins of different families that would cover each other step aside by a few pixels
     // (not once the map is close enough for every pin to stand at its exact spot)
     const clustering = Boolean(live.current.cluster) && map.getZoom() < CLUSTER_MAX_ZOOM;
+    // town names are wider than tall: they are spread in a narrowed space, so names clear each other
+    const allTowns = groups.length > 0 && groups.every((group) => group.items[0]!.kind === "town");
+    const narrow = allTowns ? 0.56 : 1;
     const shifts = clustering
       ? spread(
           groups.map((group) => {
             const point = screen(group);
-            return { x: point.x, y: point.y, radius: roomOf(group.items), fixed: group.items.length === 1 && group.items[0]!.id === live.current.activeId };
+            return { x: point.x * narrow, y: point.y, radius: roomOf(group.items), fixed: group.items.length === 1 && group.items[0]!.id === live.current.activeId };
           }),
-        )
+          allTowns ? 38 : undefined,
+          allTowns ? 24 : undefined,
+        ).map((shift) => ({ dx: shift.dx / narrow, dy: shift.dy }))
       : null;
     let fresh = 0;
 
@@ -473,15 +551,25 @@ export function MapView({
         libRef.current = lib;
         const map = new lib.Map({
           container: containerRef.current,
-          style: MAP_STYLE_URL,
           center: [center.lng, center.lat],
           zoom,
-          minZoom: 8,
-          maxZoom: 18,
+          minZoom,
+          maxZoom: 18.5,
+          // beyond twice, more pixels only cost battery
+          pixelRatio: Math.min(window.devicePixelRatio || 1, 2),
           attributionControl: { compact: true },
           cooperativeGestures: cooperative,
           dragRotate: false,
           pitchWithRotate: false,
+        });
+        // OpenFreeMap words its credit in English: same credit, names only, for every language
+        map.setStyle(MAP_STYLE_URL, {
+          transformStyle: (_previous, next) => ({
+            ...next,
+            sources: Object.fromEntries(
+              Object.entries(next.sources).map(([id, source]) => [id, source.type === "vector" && source.url?.includes("openfreemap") ? { ...source, attribution: CREDIT } : source]),
+            ),
+          }),
         });
         map.touchZoomRotate.disableRotation();
         if (controls) map.addControl(new lib.NavigationControl({ showCompass: false }), "top-right");
@@ -490,19 +578,34 @@ export function MapView({
         };
         map.on("load", () => {
           if (cancelled) return;
-          applyMapTheme(map);
+          applyMapTheme(map, currentTheme());
+          if (pitched !== undefined) showBuildings(map, false);
           band();
+          // on a small screen the credits fold into their (i) button after a moment
+          if (window.innerWidth < 768) setTimeout(() => containerRef.current?.querySelector(".maplibregl-ctrl-attrib.maplibregl-compact-show")?.classList.remove("maplibregl-compact-show"), 5000);
           setReady(true);
         });
         // pins regroup while zooming, once per frame: bubbles split and merge as the camera
         // moves, not after it has stopped. Panning never changes which pins overlap.
         map.on("zoom", () => {
           band();
+          // the visitor zooms out of the framed town: back to the towns
+          const limit = frameZoom.current;
+          if (!scripted.current && limit !== null && map.getZoom() < limit - 0.9) {
+            frameZoom.current = null;
+            live.current.onLeaveFrame?.();
+          }
           if (frame) return;
           frame = requestAnimationFrame(() => {
             frame = 0;
             layout();
           });
+        });
+        map.on("moveend", () => {
+          const user = !scripted.current;
+          scripted.current = false;
+          const at = map.getCenter();
+          live.current.onRest?.({ lat: at.lat, lng: at.lng, zoom: map.getZoom(), user });
         });
         map.on("click", (event) => {
           const target = event.originalEvent?.target;
@@ -557,19 +660,23 @@ export function MapView({
     }
   }, [nodes]);
 
-  const flyTo = useCallback((target: LatLng, minZoom = 13.6) => {
-    const map = mapRef.current;
-    if (!map) return;
-    const extra = live.current.padding ?? {};
-    map.flyTo({
-      center: [target.lng, target.lat],
-      zoom: Math.max(map.getZoom(), minZoom),
-      offset: [((extra.left ?? 0) - (extra.right ?? 0)) / 2, ((extra.top ?? 0) - (extra.bottom ?? 0)) / 2],
-      duration: 900,
-      curve: 1.35,
-      essential: true,
-    });
-  }, []);
+  const flyTo = useCallback(
+    (target: LatLng, minZoom = 13.6) => {
+      const extra = live.current.padding ?? {};
+      const tilted = live.current.pitched;
+      if (tilted !== undefined) tiltDone.current = true;
+      drive((map) => {
+        if (tilted) showBuildings(map, true);
+        map.flyTo({
+          center: [target.lng, target.lat],
+          zoom: Math.max(map.getZoom(), tilted ? 16.6 : minZoom),
+          offset: [((extra.left ?? 0) - (extra.right ?? 0)) / 2, ((extra.top ?? 0) - (extra.bottom ?? 0)) / 2],
+          ...(tilted ? { pitch: 56, bearing: -18, duration: 2100, curve: 1.3 } : { duration: 900, curve: 1.35 }),
+        });
+      });
+    },
+    [drive],
+  );
 
   const selectPin = (item: MapMarker) => {
     if (focusOnSelect) {
@@ -597,7 +704,8 @@ export function MapView({
     const first = items[0]!;
     const bounds = new lib.LngLatBounds([first.lng, first.lat], [first.lng, first.lat]);
     for (const item of items) bounds.extend([item.lng, item.lat]);
-    map.fitBounds(bounds, { padding: framePadding(), maxZoom: Math.min(16.5, Math.max(CLUSTER_MAX_ZOOM + 0.3, map.getZoom() + 2.5)), duration: 750 });
+    // opening a group of towns is a move of the visitor's: it must not count as one of the app's
+    map.fitBounds(bounds, { padding: framePadding(), maxZoom: first.kind === "town" ? 12.5 : Math.min(16.5, Math.max(CLUSTER_MAX_ZOOM + 0.3, map.getZoom() + 2.5)), duration: 750 });
   };
 
   // ---- actions offered to the parent
@@ -612,16 +720,47 @@ export function MapView({
         if (!map || !lib || all.length === 0) return;
         const bounds = new lib.LngLatBounds([all[0]!.lng, all[0]!.lat], [all[0]!.lng, all[0]!.lat]);
         for (const marker of all) bounds.extend([marker.lng, marker.lat]);
-        map.fitBounds(bounds, { padding: framePadding(), maxZoom: 14.5, duration: 800 });
+        drive(() => map.fitBounds(bounds, { padding: framePadding(), maxZoom: 14.5, duration: 800 }));
       },
       flyTo,
     };
     return () => {
       apiRef.current = null;
     };
-  }, [apiRef, ready, framePadding, flyTo]);
+  }, [apiRef, ready, framePadding, flyTo, drive]);
 
-  // ---- fly to a marker chosen outside the map (a card in a list)
+  // ---- frame an area (a town, or all of them), flat
+  const frameKey = frame?.key;
+  const frameNow = useRef(frame);
+  useEffect(() => {
+    frameNow.current = frame;
+  });
+  useEffect(() => {
+    const target = frameNow.current;
+    if (!ready || !target) {
+      frameZoom.current = null;
+      return;
+    }
+    const [west, south, east, north] = target.box;
+    const bounds: [[number, number], [number, number]] = [
+      [west, south],
+      [east, north],
+    ];
+    const options = { padding: framePadding(), maxZoom: target.maxZoom ?? 15, pitch: 0, bearing: 0 };
+    if (target.hold) {
+      frameZoom.current = mapRef.current?.cameraForBounds(bounds, { padding: options.padding, maxZoom: options.maxZoom })?.zoom ?? null;
+      return;
+    }
+    const first = !framedOnce.current;
+    framedOnce.current = true;
+    tiltDone.current = true;
+    drive((map) => {
+      frameZoom.current = map.cameraForBounds(bounds, { padding: options.padding, maxZoom: options.maxZoom })?.zoom ?? null;
+      map.fitBounds(bounds, { ...options, duration: first ? 0 : 1300, curve: 1.25 });
+    });
+  }, [frameKey, ready, framePadding, drive]);
+
+  // ---- fly to a marker chosen outside the map (a card in a list), or to the selected place
   const focusId = focus?.id;
   const focusNonce = focus?.nonce;
   useEffect(() => {
@@ -634,8 +773,142 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || pitched === undefined) return;
-    map.easeTo({ pitch: pitched ? 56 : 0, bearing: pitched ? -14 : 0, zoom: pitched ? Math.max(map.getZoom(), 14.4) : map.getZoom(), duration: 900 });
-  }, [pitched, ready]);
+    showBuildings(map, pitched);
+    // in relief the view can be turned with two fingers or the right mouse button
+    if (pitched) {
+      map.dragRotate.enable();
+      map.touchZoomRotate.enableRotation();
+    } else {
+      map.dragRotate.disable();
+      map.touchZoomRotate.disableRotation();
+    }
+    if (tiltDone.current) return;
+    drive(() => map.easeTo({ pitch: pitched ? 56 : 0, bearing: pitched ? -18 : 0, zoom: pitched ? Math.max(map.getZoom(), 15) : map.getZoom(), duration: 900 }));
+  }, [pitched, ready, drive]);
+  // whoever settled the tilt did so for this render only
+  useEffect(() => {
+    tiltDone.current = false;
+  });
+
+  // ---- the base map's own town names
+  useEffect(() => {
+    const map = mapRef.current;
+    if (ready && map && hideTownLabels !== undefined) showTownLabels(map, !hideTownLabels);
+  }, [hideTownLabels, ready]);
+
+  // ---- the town's real border, and everything outside it dimmed
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || !boundary) return;
+    const paint = () => mapOverlay(currentTheme());
+    const { geometry, credit } = boundary;
+    const feature = (shape: unknown) => ({ type: "Feature" as const, properties: {}, geometry: shape as GeoJSON.Geometry });
+    map.addSource("bu-outside", { type: "geojson", data: feature(outsideMask(geometry)), attribution: credit });
+    map.addSource("bu-town", { type: "geojson", data: feature(geometry) });
+    const p = paint();
+    map.addLayer({ id: "bu-outside", type: "fill", source: "bu-outside", paint: { "fill-color": p.mask, "fill-opacity": 0, "fill-opacity-transition": { duration: 600 }, "fill-antialias": false } });
+    map.addLayer({ id: "bu-town-glow", type: "line", source: "bu-town", layout: { "line-join": "round" }, paint: { "line-color": p.glow, "line-width": 12, "line-blur": 9, "line-opacity": 0, "line-opacity-transition": { duration: 700 } } });
+    map.addLayer({ id: "bu-town", type: "line", source: "bu-town", layout: { "line-join": "round" }, paint: { "line-color": p.outline, "line-width": 2.5, "line-opacity": 0, "line-opacity-transition": { duration: 700 } } });
+    const frameId = requestAnimationFrame(() => {
+      if (!map.getLayer("bu-town")) return;
+      map.setPaintProperty("bu-outside", "fill-opacity", paint().maskOpacity);
+      map.setPaintProperty("bu-town-glow", "line-opacity", 0.4);
+      map.setPaintProperty("bu-town", "line-opacity", 1);
+    });
+    const onTheme = () => {
+      const next = paint();
+      map.setPaintProperty("bu-outside", "fill-color", next.mask);
+      map.setPaintProperty("bu-outside", "fill-opacity", next.maskOpacity);
+      map.setPaintProperty("bu-town-glow", "line-color", next.glow);
+      map.setPaintProperty("bu-town", "line-color", next.outline);
+    };
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => {
+      cancelAnimationFrame(frameId);
+      window.removeEventListener(THEME_EVENT, onTheme);
+      if (mapRef.current !== map) return; // the map itself is gone
+      for (const id of ["bu-outside", "bu-town-glow", "bu-town"]) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of ["bu-outside", "bu-town"]) if (map.getSource(id)) map.removeSource(id);
+    };
+    // the outline of a commune never changes: its code is enough
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundary?.code, ready]);
+
+  // ---- the chosen place, on the ground: a disc under it and, when the tiles have it, its building in volt
+  const spot = pitched ? markers.find((marker) => marker.id === activeId) : undefined;
+  const spotLat = spot?.lat;
+  const spotLng = spot?.lng;
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!ready || !map || spotLat === undefined || spotLng === undefined) return;
+    const point = { lat: spotLat, lng: spotLng };
+    map.addSource("bu-spot", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [point.lng, point.lat] } } });
+    map.addSource("bu-building", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+    const disc = { "circle-pitch-alignment": "map", "circle-color": mapOverlay(currentTheme()).focus, "circle-opacity": 0.22, "circle-stroke-width": 1.5, "circle-stroke-color": mapOverlay(currentTheme()).focus, "circle-radius": ["interpolate", ["exponential", 2], ["zoom"], 13, 6, 18, 120] } as const;
+    const under = buildingLayers(map)[0];
+    map.addLayer({ id: "bu-spot", type: "circle", source: "bu-spot", paint: disc as never }, under);
+    map.addLayer({
+      id: "bu-building",
+      type: "fill-extrusion",
+      source: "bu-building",
+      paint: { "fill-extrusion-color": mapOverlay(currentTheme()).focus, "fill-extrusion-height": ["+", ["get", "height"], 0.6], "fill-extrusion-base": ["get", "base"], "fill-extrusion-opacity": 0.92 },
+    });
+    const highlight = () => {
+      if (!map.getLayer("bu-building")) return;
+      const layers = buildingLayers(map);
+      if (layers.length === 0) return;
+      // asked around the point, then kept only if the footprint really contains it
+      const screen = map.project([point.lng, point.lat]);
+      const found = map
+        .queryRenderedFeatures(
+          [
+            [screen.x - 60, screen.y - 60],
+            [screen.x + 60, screen.y + 60],
+          ],
+          { layers },
+        )
+        // the tiles merge neighbouring buildings of one height: only the footprint under the point is kept
+        .flatMap(({ geometry, properties }) =>
+          (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.type === "MultiPolygon" ? geometry.coordinates : []).map((coordinates) => ({
+            properties,
+            geometry: { type: "Polygon", coordinates } as Extract<CommuneGeometry, { type: "Polygon" }>,
+          })),
+        )
+        .find((feature) => isInside(feature.geometry, point));
+      if (!found) return;
+      const height = Number(found.properties.render_height) || 6;
+      const base = Number(found.properties.render_min_height) || 0;
+      (map.getSource("bu-building") as GeoJSONSource).setData({ type: "Feature", properties: { height, base }, geometry: found.geometry });
+      map.off("idle", highlight);
+    };
+    map.on("idle", highlight);
+    const onTheme = () => {
+      const color = mapOverlay(currentTheme()).focus;
+      map.setPaintProperty("bu-spot", "circle-color", color);
+      map.setPaintProperty("bu-spot", "circle-stroke-color", color);
+      map.setPaintProperty("bu-building", "fill-extrusion-color", color);
+    };
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => {
+      map.off("idle", highlight);
+      window.removeEventListener(THEME_EVENT, onTheme);
+      if (mapRef.current !== map) return;
+      for (const id of ["bu-spot", "bu-building"]) {
+        if (map.getLayer(id)) map.removeLayer(id);
+        if (map.getSource(id)) map.removeSource(id);
+      }
+    };
+  }, [spotLat, spotLng, ready]);
+
+  // ---- a change of theme repaints the base map in place
+  useEffect(() => {
+    if (!ready) return;
+    const repaint = () => {
+      if (mapRef.current) applyMapTheme(mapRef.current, currentTheme());
+    };
+    window.addEventListener(THEME_EVENT, repaint);
+    return () => window.removeEventListener(THEME_EVENT, repaint);
+  }, [ready]);
 
   // ---- visitor position
   useEffect(() => {
@@ -662,12 +935,12 @@ export function MapView({
     if (!radiusKm) return;
     const center = { lat: centerLat, lng: centerLng };
     map.addSource(sourceId, { type: "geojson", data: circlePolygon(center, radiusKm) });
-    map.addLayer({ id: `${sourceId}-fill`, type: "fill", source: sourceId, paint: { "fill-color": AREA_COLOR, "fill-opacity": 0.12 } });
+    map.addLayer({ id: `${sourceId}-fill`, type: "fill", source: sourceId, paint: { "fill-color": mapOverlay(currentTheme()).area, "fill-opacity": 0.12 } });
     map.addLayer({
       id: `${sourceId}-line`,
       type: "line",
       source: sourceId,
-      paint: { "line-color": AREA_COLOR, "line-opacity": 0.7, "line-width": 2, "line-dasharray": [2, 2] },
+      paint: { "line-color": mapOverlay(currentTheme()).area, "line-opacity": 0.7, "line-width": 2, "line-dasharray": [2, 2] },
     });
     const latPad = radiusKm / 110.574;
     const lngPad = radiusKm / (111.32 * Math.cos((center.lat * Math.PI) / 180));
@@ -678,6 +951,13 @@ export function MapView({
       ],
       { padding: 28, duration: 0 },
     );
+    const onTheme = () => {
+      const color = mapOverlay(currentTheme()).area;
+      map.setPaintProperty(`${sourceId}-fill`, "fill-color", color);
+      map.setPaintProperty(`${sourceId}-line`, "line-color", color);
+    };
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => window.removeEventListener(THEME_EVENT, onTheme);
   }, [radiusKm, centerLat, centerLng, ready]);
 
   // ---- frame the results
@@ -705,7 +985,7 @@ export function MapView({
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !recenterSignal) return;
-    map.flyTo({ center: [center.lng, center.lat], zoom: Math.max(map.getZoom(), zoom), duration: 800, curve: 1.3, essential: true });
+    map.flyTo({ center: [center.lng, center.lat], zoom: Math.max(map.getZoom(), zoom), duration: 800, curve: 1.3 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recenterSignal]);
 
@@ -720,7 +1000,7 @@ export function MapView({
           only ? (
             <Pin item={only} active={!leaving && only.id === activeId} onClick={() => selectPin(only)} />
           ) : (
-            <Cluster items={node.items} label={clusterLabel ? clusterLabel(node.items.length) : String(node.items.length)} onClick={() => openCluster(node.items)} />
+            <Cluster items={node.items} label={(node.items[0]!.kind === "town" ? townGroupLabel : clusterLabel)?.(node.items.length) ?? String(node.items.length)} onClick={() => openCluster(node.items)} />
           ),
           node.element,
           node.id,

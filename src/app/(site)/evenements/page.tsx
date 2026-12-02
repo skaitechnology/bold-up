@@ -14,6 +14,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { ChipLink } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/misc";
 import { listPublicEvents } from "@/lib/data/events";
+import { getOwnPlace } from "@/lib/data/place";
 import { EVENT_KINDS } from "@/lib/domain";
 import { parisDateKey } from "@/lib/format";
 import { intlLocale } from "@/lib/i18n/config";
@@ -43,7 +44,10 @@ export default async function EventsPage({ searchParams }: PageProps) {
   const [params, { t, locale }, all, websites] = await Promise.all([searchParams, getI18n(), listPublicEvents(), listEventWebsites()]);
   const e = t.events;
   const f = e.filters;
-  const state = parseEventParams(params);
+  const parsed = parseEventParams(params);
+  // the address of the profile decides what is near, unless another place was asked for
+  const own = params.ville || params.lat ? null : await getOwnPlace();
+  const state = own ? { ...parsed, place: own } : parsed;
   const today = parisDateKey(new Date());
 
   const filters = { center: state.place, radiusKm: state.radiusKm, sport: state.sport, today, period: state.period, freeOnly: state.freeOnly, sort: state.sort };

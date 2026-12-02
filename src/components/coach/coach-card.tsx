@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { clsx } from "clsx";
-import { BadgePercent, MapPin, ShieldCheck } from "lucide-react";
+import { MapPin } from "lucide-react";
 import { DemoBadge } from "@/components/ui/badge";
 import { formatDistance, formatPrice } from "@/lib/format";
 import { localizedName } from "@/lib/i18n";
@@ -9,6 +9,7 @@ import type { Dictionary } from "@/lib/i18n";
 import type { CoachCard as Coach } from "@/lib/search";
 import { CoachPortrait } from "./coach-portrait";
 import { FavoriteButton } from "./favorite-button";
+import { TrustBadges } from "./trust-badges";
 
 type Props = {
   coach: Coach;
@@ -50,31 +51,26 @@ function Price({ coach, t, locale }: Pick<Props, "coach" | "t" | "locale">) {
   );
 }
 
-/** The marks worth a place on a card: a human approved the profile; the SAP approval was validated. */
+/** The marks worth a place on a card: a human approved the profile; the SAP document was approved too. Tapping one explains it. */
 function Marks({ coach, t }: Pick<Props, "coach" | "t">) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-      <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-volt">
-        <ShieldCheck size={13} aria-hidden />
-        {t.common.verified}
-      </span>
-      {coach.sapApproved ? (
-        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-ink2" data-testid="coach-sap">
-          <BadgePercent size={13} aria-hidden />
-          {t.site.search.taxCredit}
-        </span>
-      ) : null}
+      {/* every coach in a public list is approved: the queries ask for nothing else */}
+      <TrustBadges verified sap={coach.sapApproved} demo={coach.isDemo} variant="inline" />
       {coach.isDemo ? <DemoBadge label={t.common.demo} /> : null}
     </span>
   );
 }
 
+/** The link of a card covers all of it; the badges and the heart sit above, as separate buttons. */
+const stretched = "after:absolute after:inset-0 after:content-[''] focus-visible:!outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-volt";
+
 /** Portrait card for grids: the photo carries the card, the name sits on it. */
 export function CoachCard({ coach, t, locale, favorite, signedIn, eager }: Props) {
   return (
     <article className="group relative">
-      <Link href={`/coach/${coach.slug}`} className="block" data-testid="coach-card">
-        <div className="relative aspect-[4/5] overflow-hidden rounded-[24px] bg-sand2">
+      <Link href={`/coach/${coach.slug}`} className={clsx("block after:rounded-[24px]", stretched)} data-testid="coach-card">
+        <div data-theme="dark" className="relative aspect-[4/5] overflow-hidden rounded-[24px] bg-sand2">
           <div className="h-full w-full transition-transform duration-700 ease-out-soft group-hover:scale-[1.04]">
             <CoachPortrait photoPath={coach.photoPath} name={coach.displayName} eager={eager} />
           </div>
@@ -85,15 +81,15 @@ export function CoachCard({ coach, t, locale, favorite, signedIn, eager }: Props
             <p className="mt-1.5 line-clamp-1 text-[13px] text-white/75">{disciplines(coach, locale)}</p>
           </div>
         </div>
-        <div className="mt-3 flex items-end justify-between gap-3 px-1">
-          <div className="min-w-0 space-y-1.5">
-            <Where coach={coach} locale={locale} />
-            <Marks coach={coach} t={t} />
-          </div>
-          <Price coach={coach} t={t} locale={locale} />
-        </div>
       </Link>
-      <FavoriteButton coachId={coach.id} initial={favorite} signedIn={signedIn} className="absolute right-3 top-3" />
+      <div className="mt-3 flex items-end justify-between gap-3 px-1">
+        <div className="min-w-0 space-y-1.5">
+          <Where coach={coach} locale={locale} />
+          <Marks coach={coach} t={t} />
+        </div>
+        <Price coach={coach} t={t} locale={locale} />
+      </div>
+      <FavoriteButton coachId={coach.id} initial={favorite} signedIn={signedIn} className="absolute right-3 top-3 z-10" />
     </article>
   );
 }
@@ -124,14 +120,18 @@ export function CoachRow({
       data-coach-id={coach.id}
       data-active={active ? "true" : undefined}
     >
-      <Link href={`/coach/${coach.slug}`} className="flex gap-3.5" data-testid="coach-card">
+      <div className="flex gap-3.5">
         <div className={clsx("relative shrink-0 overflow-hidden rounded-[16px] bg-sand2", compact ? "h-[92px] w-[76px]" : "h-[116px] w-[94px]")}>
           <div className="h-full w-full transition-transform duration-500 ease-out-soft group-hover:scale-[1.05]">
             <CoachPortrait photoPath={coach.photoPath} name={coach.displayName} />
           </div>
         </div>
         <div className="flex min-w-0 flex-1 flex-col py-0.5">
-          <h3 className={clsx("display truncate pr-10 text-ink", compact ? "text-[18px]" : "text-[20px]")}>{coach.displayName}</h3>
+          <h3 className={clsx("display truncate pr-10 text-ink", compact ? "text-[18px]" : "text-[20px]")}>
+            <Link href={`/coach/${coach.slug}`} className={clsx("after:rounded-[22px]", stretched)} data-testid="coach-card">
+              {coach.displayName}
+            </Link>
+          </h3>
           <p className="mt-1.5 truncate text-[13px] text-ink3">{disciplines(coach, locale)}</p>
           <Where coach={coach} locale={locale} className="mt-1" />
           <div className="mt-auto flex items-end justify-between gap-3 pt-1.5">
@@ -139,8 +139,8 @@ export function CoachRow({
             <Price coach={coach} t={t} locale={locale} />
           </div>
         </div>
-      </Link>
-      <FavoriteButton coachId={coach.id} initial={favorite} signedIn={signedIn} variant="bare" className="absolute right-1.5 top-1.5" />
+      </div>
+      <FavoriteButton coachId={coach.id} initial={favorite} signedIn={signedIn} variant="bare" className="absolute z-10 right-1.5 top-1.5" />
     </article>
   );
 }

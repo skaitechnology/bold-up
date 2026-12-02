@@ -7,7 +7,6 @@ import { signOutAction } from "@/lib/actions/auth";
 import type { UserRole } from "@/lib/auth/session";
 import { initials } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
-import { LanguageSwitch } from "./language-switch";
 import { ProMark } from "./site-pro-mark";
 
 type Item = { href: string; label: string; icon: LucideIcon; badge?: number };
@@ -92,10 +91,6 @@ export function UserMenu({ name, email, role, unreadMessages }: { name: string; 
               <ArrowUpRight size={16} aria-hidden className="shrink-0 text-volt" />
             </Link>
           ) : null}
-          <div className="flex items-center justify-between gap-3 px-3 py-2 md:hidden">
-            <span className="text-[13.5px] font-medium text-muted">{nav.language}</span>
-            <LanguageSwitch />
-          </div>
           <div className="mx-1 my-1 h-px bg-line" />
           <form action={signOutAction}>
             <button type="submit" role="menuitem" className={row}>

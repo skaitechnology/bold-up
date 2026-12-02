@@ -1,62 +1,60 @@
 "use client";
 
-import Link from "next/link";
 import { clsx } from "clsx";
-import { ArrowRight, CalendarClock, Check } from "lucide-react";
+import { ArrowRight, CalendarClock, Check, CloudAlert, LoaderCircle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { SportIcon } from "@/components/brand/sport-icon";
 import { Button } from "@/components/ui/button";
 import { Chip } from "@/components/ui/chip";
 import { Input, Select, Textarea } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { saveOnboardingAction } from "@/lib/actions/pro";
+import { saveOnboardingAction, type OnboardingInput } from "@/lib/actions/pro";
 import { QUALIFICATION_KINDS, type CoachFieldKey, type QualificationKind } from "@/lib/domain";
+import type { ErrorCode } from "@/lib/errors";
 import { useI18n } from "@/lib/i18n/client";
-import { EyeToggle, FieldGroup, FieldTag, IconLegend, MissingMark } from "./controls";
+import { AvailabilityEditor } from "./availability-editor";
+import { EyeToggle, FieldGroup, FieldTag, IconLegend, MissingMark, RequirementTags, type Requirement } from "./controls";
+import { clearDraft, mergeDraft, readDraft, writeDraft, type OnboardingDraft } from "./onboarding-draft";
 import { ParcoursEditor } from "./parcours-editor";
 import { PhotoUploader } from "./photo-uploader";
 import {
   BIO_MIN,
   HOUR_PRESET_KEYS,
   ONBOARDING_BIO_MAX,
+  isBirthDate,
   languagesToStore,
   onboardingGaps,
   parseEuros,
+  parseYears,
   specialtiesToStore,
-  type FieldFlags,
-  type HourPreset,
   type OnboardingGap,
-  type ParcoursValue,
-  type WhereValue,
 } from "./profile-draft";
 import { WhereEditor } from "./where-editor";
 
-export type OnboardingInitial = {
+type Rule = { weekday: number; start_time: string; end_time: string };
+type Props = {
   userId: string;
+  email: string;
   photoPath: string | null;
-  firstName: string;
-  lastName: string;
-  birthDate: string;
-  headline: string;
-  bio: string;
-  sportIds: string[];
-  parcours: ParcoursValue;
-  where: WhereValue;
-  flags: FieldFlags;
-  /** Price of the coach's first service, in euros, when there is one. */
-  sessionPrice: number | null;
-  monthlyPrice: number | null;
-  qualificationCount: number;
-  ruleCount: number;
+  /** The weekly hours as stored, and whether they were set day by day (then the presets step aside). */
+  rules: Rule[];
+  customHours: boolean;
+  /** What the server has saved. */
+  saved: OnboardingDraft;
+  sports: { id: string; slug: string; icon: string; name: string }[];
 };
 
 const GAP_ANCHORS: Record<OnboardingGap, string> = {
   photo: "field-photo",
   last_name: "field-name",
   first_name: "field-name",
+  birth_date: "field-birth-date",
+  phone: "field-phone",
+  address: "field-address",
   bio: "field-bio",
   sports: "field-sports",
+  years: "field-years",
   diploma: "field-diploma",
   city: "field-city",
   formats: "field-formats",
@@ -64,6 +62,8 @@ const GAP_ANCHORS: Record<OnboardingGap, string> = {
   hours: "field-hours",
   prices: "field-prices",
 };
+
+const AUTOSAVE_MS = 900;
 
 function Section({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
@@ -74,104 +74,166 @@ function Section({ title, children, id }: { title: string; children: ReactNode; 
   );
 }
 
+function Label({ children, missing, kinds }: { children: ReactNode; missing?: boolean; kinds: readonly Requirement[] }) {
+  return (
+    <span className="mb-2 block">
+      <span className="block text-[15px] font-semibold text-ink">
+        {children}
+        {missing ? <MissingMark /> : null}
+      </span>
+      <RequirementTags kinds={kinds} className="mt-0.5" />
+    </span>
+  );
+}
+
+const noSubscription = () => () => {};
+
 /**
- * Step 1 of the onboarding, « Création de votre profil ». One screen, saved as a whole:
- * the button keeps whatever is filled in, shows what is missing and scrolls to it.
+ * Step 1 of the onboarding. What was typed before a reload comes back: the server copy first,
+ * then whatever this tab had not sent yet (read once, after hydration).
  */
-export function OnboardingProfile({ initial, sports }: { initial: OnboardingInitial; sports: { id: string; slug: string; icon: string; name: string }[] }) {
+export function OnboardingProfile(props: Props) {
+  const [store] = useState(() => {
+    let value: string | null | undefined;
+    return { read: () => (value === undefined ? (value = readDraft(props.userId)) : value) };
+  });
+  const json = useSyncExternalStore(noSubscription, store.read, () => null);
+  return <OnboardingForm key={json ? "draft" : "server"} {...props} start={mergeDraft(props.saved, json)} />;
+}
+
+/** The form as the server action takes it. A date or a number being typed is sent once it makes sense. */
+function toInput(draft: OnboardingDraft): OnboardingInput {
+  return {
+    firstName: draft.firstName,
+    lastName: draft.lastName,
+    birthDate: isBirthDate(draft.birthDate) ? draft.birthDate : "",
+    phone: draft.phone,
+    address: draft.address,
+    postalCode: draft.postalCode,
+    addressCity: draft.addressCity,
+    yearsExperience: parseYears(draft.years),
+    experience: draft.experience,
+    headline: draft.headline,
+    bio: draft.bio,
+    sports: draft.sportIds,
+    palmares: draft.parcours.palmares,
+    interventions: draft.parcours.interventions,
+    specialties: specialtiesToStore(draft.parcours),
+    languages: languagesToStore(draft.parcours),
+    diploma: draft.diplomaTitle.trim().length >= 2 ? { kind: draft.diplomaKind as QualificationKind, title: draft.diplomaTitle } : null,
+    place: draft.where.placeChanged ? draft.where.place : null,
+    formats: draft.where.formats,
+    travelModes: draft.where.travelModes,
+    departments: draft.where.departments,
+    radius: draft.where.radius,
+    school: draft.where.school,
+    hourPresets: draft.presets,
+    sessionPrice: capped(parseEuros(draft.sessionPrice), 1000),
+    monthlyPrice: capped(parseEuros(draft.monthlyPrice), 10000),
+    hidden: draft.flags.hidden,
+    // the date of birth is part of the application: it cannot be left out
+    skipped: draft.flags.skipped.filter((key) => key !== "birth_date"),
+  };
+}
+const capped = (value: number | null, max: number) => (value != null && value <= max ? value : null);
+
+function OnboardingForm({ userId, email, photoPath, rules, customHours, saved, sports, start }: Props & { start: OnboardingDraft }) {
   const { t } = useI18n();
   const o = t.pro.onboarding.profile;
   const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const [mode, setMode] = useState<"continue" | "later" | null>(null);
+  const [draft, setDraft] = useState(start);
   const [showGaps, setShowGaps] = useState(false);
+  const [continuing, setContinuing] = useState(false);
+  const [fine, setFine] = useState(false);
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const set = <K extends keyof OnboardingDraft>(key: K, value: OnboardingDraft[K] | ((current: OnboardingDraft[K]) => OnboardingDraft[K])) =>
+    setDraft((current) => ({ ...current, [key]: typeof value === "function" ? (value as (current: OnboardingDraft[K]) => OnboardingDraft[K])(current[key]) : value }));
+  const { parcours, where, flags } = draft;
 
-  const [firstName, setFirstName] = useState(initial.firstName);
-  const [lastName, setLastName] = useState(initial.lastName);
-  const [birthDate, setBirthDate] = useState(initial.birthDate);
-  const [headline, setHeadline] = useState(initial.headline);
-  const [bio, setBio] = useState(initial.bio);
-  const [sportIds, setSportIds] = useState(initial.sportIds);
-  const [parcours, setParcours] = useState(initial.parcours);
-  const [where, setWhere] = useState(initial.where);
-  const [flags, setFlags] = useState(initial.flags);
-  const [diplomaKind, setDiplomaKind] = useState<QualificationKind>("bpjeps");
-  const [diplomaTitle, setDiplomaTitle] = useState("");
-  const [presets, setPresets] = useState<HourPreset[]>([]);
-  const [sessionPrice, setSessionPrice] = useState(initial.sessionPrice == null ? "" : String(initial.sessionPrice));
-  const [monthlyPrice, setMonthlyPrice] = useState(initial.monthlyPrice == null ? "" : String(initial.monthlyPrice));
+  // ------------------------------------------------ saving, on its own, one request at a time
+  const json = JSON.stringify(draft);
+  const latest = useRef({ draft, json });
+  const confirmed = useRef(JSON.stringify(saved));
+  const queue = useRef<Promise<ErrorCode | null>>(Promise.resolve(null));
+  useEffect(() => {
+    latest.current = { draft, json };
+  });
+
+  /** Sends what is on screen if the server does not have it yet. Returns the error, if any. */
+  const save = (autosave: boolean): Promise<ErrorCode | null> => {
+    queue.current = queue.current.then(async () => {
+      const sent = latest.current;
+      if (autosave && sent.json === confirmed.current) return null;
+      setSaveState("saving");
+      try {
+        const result = await saveOnboardingAction(toInput(sent.draft), autosave);
+        if (!result.ok) {
+          setSaveState("failed");
+          return result.error;
+        }
+        confirmed.current = sent.json;
+        if (latest.current.json === sent.json) clearDraft(userId);
+        setSaveState("saved");
+        return null;
+      } catch {
+        setSaveState("failed"); // offline: the tab keeps the draft
+        return "generic" as const;
+      }
+    });
+    return queue.current;
+  };
+  useEffect(() => {
+    if (json === confirmed.current) return;
+    writeDraft(userId, json);
+    const timer = setTimeout(() => void save(true), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+    // `save` reads everything through refs
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [json, userId]);
 
   const hidden = (key: CoachFieldKey) => flags.hidden.includes(key);
-  const skipped = (key: CoachFieldKey) => flags.skipped.includes(key);
   const toggle = (list: "hidden" | "skipped", key: CoachFieldKey) => () =>
-    setFlags((current) => ({ ...current, [list]: current[list].includes(key) ? current[list].filter((item) => item !== key) : [...current[list], key] }));
+    set("flags", (current) => ({ ...current, [list]: current[list].includes(key) ? current[list].filter((item) => item !== key) : [...current[list], key] }));
 
   const gaps = onboardingGaps({
-    hasPhoto: Boolean(initial.photoPath),
-    firstName,
-    lastName,
-    bio,
-    sports: sportIds,
-    hasDiploma: initial.qualificationCount > 0 || diplomaTitle.trim().length >= 2,
+    hasPhoto: Boolean(photoPath),
+    firstName: draft.firstName,
+    lastName: draft.lastName,
+    birthDate: draft.birthDate,
+    phone: draft.phone,
+    address: draft.address,
+    postalCode: draft.postalCode,
+    addressCity: draft.addressCity,
+    bio: draft.bio,
+    sports: draft.sportIds,
+    years: draft.years,
+    hasDiploma: draft.diplomaTitle.trim().length >= 2,
     hasCity: Boolean(where.place),
     formats: where.formats,
     departments: where.departments,
-    hasHours: initial.ruleCount > 0 || presets.length > 0,
-    sessionPrice: parseEuros(sessionPrice),
+    hasHours: customHours ? rules.length > 0 : draft.presets.length > 0,
+    sessionPrice: capped(parseEuros(draft.sessionPrice), 1000),
   });
   const missing = (key: OnboardingGap) => showGaps && gaps.includes(key);
-  const bioLeft = Math.max(0, BIO_MIN - bio.trim().length);
+  const bioLeft = Math.max(0, BIO_MIN - draft.bio.trim().length);
 
-  const submit = (next: "continue" | "later") => {
-    setMode(next);
-    startTransition(async () => {
-      const result = await saveOnboardingAction({
-        firstName,
-        lastName,
-        birthDate: skipped("birth_date") ? "" : birthDate,
-        headline,
-        bio,
-        sports: sportIds,
-        palmares: parcours.palmares,
-        interventions: parcours.interventions,
-        specialties: specialtiesToStore(parcours),
-        languages: languagesToStore(parcours),
-        diploma: initial.qualificationCount === 0 && diplomaTitle.trim().length >= 2 ? { kind: diplomaKind, title: diplomaTitle } : null,
-        place: where.placeChanged ? where.place : null,
-        formats: where.formats,
-        travelModes: where.travelModes,
-        departments: where.departments,
-        radius: where.radius,
-        school: where.school,
-        hourPresets: initial.ruleCount === 0 ? presets : [],
-        sessionPrice: parseEuros(sessionPrice),
-        monthlyPrice: parseEuros(monthlyPrice),
-        hidden: flags.hidden,
-        skipped: flags.skipped,
-      });
-      if (!result.ok) {
-        toast.error(t.common.errors[result.error]);
-        return;
-      }
-      setWhere((current) => ({ ...current, placeChanged: false }));
-      if (next === "later") {
-        toast.success(o.savedDraft);
-        router.push("/pro");
-        router.refresh();
-        return;
-      }
-      if (gaps.length) {
-        setShowGaps(true);
-        toast.error(o.gaps(gaps.length));
-        router.refresh();
-        // wait for the red marks to be on screen, then bring the first one into view
-        requestAnimationFrame(() => document.getElementById(GAP_ANCHORS[gaps[0]!])?.scrollIntoView({ behavior: "smooth", block: "center" }));
-        return;
-      }
-      toast.success(o.saved);
-      router.push("/pro/bienvenue?etape=documents");
-      router.refresh();
-    });
+  const submit = async () => {
+    setContinuing(true);
+    const error = await save(false);
+    setContinuing(false);
+    if (error) {
+      toast.error(t.common.errors[error]);
+      return;
+    }
+    if (gaps.length) {
+      setShowGaps(true);
+      toast.error(o.gaps(gaps.length));
+      // wait for the red marks to be on screen, then bring the first one into view
+      requestAnimationFrame(() => document.getElementById(GAP_ANCHORS[gaps[0]!])?.scrollIntoView({ behavior: "smooth", block: "center" }));
+      return;
+    }
+    toast.success(o.saved);
+    router.push("/pro/bienvenue?etape=documents");
   };
 
   return (
@@ -179,19 +241,22 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        submit("continue");
+        void submit();
       }}
       className="space-y-10"
       data-testid="onboarding-profile"
     >
-      <IconLegend />
+      <div className="space-y-4">
+        <p className="flex items-center gap-2 text-[13px] text-muted">{t.pro.onboarding.requirementHint}</p>
+        <IconLegend />
+      </div>
 
       {/* ------------------------------------------------ who you are */}
       <div className="space-y-8">
         <div id="field-photo" className="scroll-mt-28" data-missing={missing("photo") ? "true" : undefined}>
-          <div className={clsx("flex items-start gap-3 rounded-[24px] p-1", missing("photo") && "ring-1 ring-danger ring-offset-4 ring-offset-black")}>
+          <div className={clsx("flex items-start gap-3 rounded-[24px] p-1", missing("photo") && "ring-1 ring-danger ring-offset-4 ring-offset-base")}>
             <div className="min-w-0 flex-1">
-              <PhotoUploader userId={initial.userId} photoPath={initial.photoPath} name={`${firstName} ${lastName}`.trim()} mark={missing("photo") ? <MissingMark /> : null} />
+              <PhotoUploader userId={userId} photoPath={photoPath} name={`${draft.firstName} ${draft.lastName}`.trim()} mark={<>{missing("photo") ? <MissingMark /> : null}<RequirementTags kinds={["required"]} className="mt-0.5 flex" /></>} />
             </div>
             <div className="flex shrink-0 items-center gap-2">
               {hidden("photo") ? <FieldTag>{t.pro.fields.hiddenTag}</FieldTag> : null}
@@ -202,13 +267,12 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
 
         <div id="field-name" className="grid scroll-mt-28 gap-4 sm:grid-cols-2">
           <label className="block">
-            <span className="mb-1.5 block text-[15px] font-semibold text-ink">
+            <Label missing={missing("last_name")} kinds={["required"]}>
               {o.lastName}
-              {missing("last_name") ? <MissingMark /> : null}
-            </span>
+            </Label>
             <Input
-              value={lastName}
-              onChange={(event) => setLastName(event.target.value)}
+              value={draft.lastName}
+              onChange={(event) => set("lastName", event.target.value)}
               maxLength={40}
               placeholder={o.lastNamePlaceholder}
               autoComplete="family-name"
@@ -217,13 +281,12 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
             />
           </label>
           <label className="block">
-            <span className="mb-1.5 block text-[15px] font-semibold text-ink">
+            <Label missing={missing("first_name")} kinds={["required"]}>
               {o.firstName}
-              {missing("first_name") ? <MissingMark /> : null}
-            </span>
+            </Label>
             <Input
-              value={firstName}
-              onChange={(event) => setFirstName(event.target.value)}
+              value={draft.firstName}
+              onChange={(event) => set("firstName", event.target.value)}
               maxLength={40}
               placeholder={o.firstNamePlaceholder}
               autoComplete="given-name"
@@ -236,20 +299,103 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
         <FieldGroup
           id="field-birth-date"
           label={o.birthDate}
+          hint={o.birthDateHint}
+          requirement={["required", "private"]}
+          missing={missing("birth_date")}
           hidden={hidden("birth_date")}
           onHide={toggle("hidden", "birth_date")}
-          skipped={skipped("birth_date")}
-          onSkip={toggle("skipped", "birth_date")}
         >
-          <Input type="date" value={birthDate} onChange={(event) => setBirthDate(event.target.value)} min="1920-01-01" aria-label={o.birthDate} className="max-w-[220px]" autoComplete="bday" />
+          <Input
+            type="date"
+            value={draft.birthDate}
+            onChange={(event) => set("birthDate", event.target.value)}
+            min="1920-01-01"
+            aria-label={o.birthDate}
+            aria-invalid={missing("birth_date")}
+            className="max-w-[220px]"
+            autoComplete="bday"
+            data-testid="onboarding-birth-date"
+          />
         </FieldGroup>
+      </div>
 
-        <FieldGroup id="field-bio" label={o.bio} hint={o.bioHint} missing={missing("bio")} hidden={hidden("bio")} onHide={toggle("hidden", "bio")}>
+      {/* ------------------------------------------------ private contact details */}
+      <Section title={o.contactTitle}>
+        <div className="space-y-6">
+          <div className="grid gap-x-4 gap-y-6 sm:grid-cols-2">
+            <label id="field-phone" className="block scroll-mt-28">
+              <Label missing={missing("phone")} kinds={["required", "private"]}>
+                {o.phone}
+              </Label>
+              <Input
+                type="tel"
+                inputMode="tel"
+                value={draft.phone}
+                onChange={(event) => set("phone", event.target.value.replace(/[^0-9+().\s-]/g, ""))}
+                maxLength={20}
+                placeholder="06 12 34 56 78"
+                autoComplete="tel"
+                aria-invalid={missing("phone")}
+                data-testid="onboarding-phone"
+              />
+            </label>
+            <label className="block">
+              <Label kinds={["private"]}>{o.email}</Label>
+              <Input value={email} readOnly aria-readonly className="text-muted" />
+              <span className="mt-1.5 block text-[12.5px] text-muted">{o.emailHint}</span>
+            </label>
+          </div>
+          <div id="field-address" className="scroll-mt-28" data-missing={missing("address") ? "true" : undefined}>
+            <label className="block">
+              <Label missing={missing("address")} kinds={["required", "private"]}>
+                {o.address}
+              </Label>
+              <Input
+                value={draft.address}
+                onChange={(event) => set("address", event.target.value)}
+                maxLength={200}
+                placeholder={o.addressPlaceholder}
+                autoComplete="street-address"
+                aria-invalid={missing("address")}
+                data-testid="onboarding-address"
+              />
+            </label>
+            <div className="mt-3 grid grid-cols-[120px_minmax(0,1fr)] gap-3">
+              <Input
+                value={draft.postalCode}
+                onChange={(event) => set("postalCode", event.target.value)}
+                maxLength={10}
+                inputMode="numeric"
+                placeholder={o.postalCode}
+                aria-label={o.postalCode}
+                autoComplete="postal-code"
+                aria-invalid={missing("address")}
+                data-testid="onboarding-postal-code"
+              />
+              <Input
+                value={draft.addressCity}
+                onChange={(event) => set("addressCity", event.target.value)}
+                maxLength={80}
+                placeholder={o.addressCity}
+                aria-label={o.addressCity}
+                autoComplete="address-level2"
+                aria-invalid={missing("address")}
+                data-testid="onboarding-address-city"
+              />
+            </div>
+          </div>
+        </div>
+      </Section>
+
+      {/* ------------------------------------------------ presentation */}
+      <Section title={o.presentationTitle}>
+        <div className="space-y-8">
+        <FieldGroup id="field-bio" label={o.bio} hint={o.bioHint} requirement={["required"]} missing={missing("bio")} hidden={hidden("bio")} onHide={toggle("hidden", "bio")}>
           <Textarea
             rows={5}
             maxLength={ONBOARDING_BIO_MAX}
-            value={bio}
-            onChange={(event) => setBio(event.target.value)}
+            value={draft.bio}
+            onChange={(event) => set("bio", event.target.value)}
             placeholder={o.bioPlaceholder}
             aria-label={o.bio}
             aria-invalid={missing("bio")}
@@ -258,31 +404,36 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
           <p className="mt-1.5 flex justify-between gap-3 text-[12.5px] text-muted">
             <span className={clsx(missing("bio") && "text-danger")}>{bioLeft > 0 ? o.bioMin(bioLeft) : ""}</span>
             <span className="tabular" data-testid="onboarding-bio-count">
-              {o.bioCount(bio.length, ONBOARDING_BIO_MAX)}
+              {o.bioCount(draft.bio.length, ONBOARDING_BIO_MAX)}
             </span>
           </p>
         </FieldGroup>
 
         <label className="block">
-          <span className="block text-[15px] font-semibold text-ink">{o.headline}</span>
+          <Label kinds={["optional"]}>{o.headline}</Label>
           <span className="mt-0.5 block max-w-xl text-[13px] leading-snug text-muted">{o.headlineHint}</span>
-          <Input value={headline} onChange={(event) => setHeadline(event.target.value)} maxLength={120} placeholder={o.headlinePlaceholder} className="mt-3" />
+          <Input data-testid="onboarding-headline" value={draft.headline} onChange={(event) => set("headline", event.target.value)} maxLength={120} placeholder={o.headlinePlaceholder} className="mt-3" />
         </label>
 
+        </div>
+      </Section>
+
+      {/* ------------------------------------------------ activity */}
+      <Section title={o.activityTitle}>
+        <div className="space-y-8">
         <div id="field-sports" className="scroll-mt-28" data-missing={missing("sports") ? "true" : undefined}>
-          <p className="text-[15px] font-semibold text-ink">
+          <Label missing={missing("sports")} kinds={["required"]}>
             {o.sports}
-            {missing("sports") ? <MissingMark /> : null}
-          </p>
+          </Label>
           <p className="mt-0.5 max-w-xl text-[13px] leading-snug text-muted">{o.sportsHint}</p>
           <div className="mt-3 flex flex-wrap gap-2">
             {sports.map((sport) => {
-              const active = sportIds.includes(sport.id);
+              const active = draft.sportIds.includes(sport.id);
               return (
                 <Chip
                   key={sport.id}
                   active={active}
-                  onClick={() => setSportIds((current) => (active ? current.filter((id) => id !== sport.id) : current.length >= 10 ? current : [...current, sport.id]))}
+                  onClick={() => set("sportIds", (current) => (active ? current.filter((id) => id !== sport.id) : current.length >= 10 ? current : [...current, sport.id]))}
                   data-testid={`onboarding-sport-${sport.slug}`}
                 >
                   {active ? <Check size={14} strokeWidth={3} aria-hidden /> : <SportIcon icon={sport.icon} size={15} />}
@@ -292,31 +443,38 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
             })}
           </div>
         </div>
-      </div>
+        <div className="grid gap-x-4 gap-y-8 sm:grid-cols-[200px_minmax(0,1fr)]">
+          <label id="field-years" className="block scroll-mt-28">
+            <Label missing={missing("years")} kinds={["required"]}>
+              {o.years}
+            </Label>
+            <Input
+              inputMode="numeric"
+              value={draft.years}
+              onChange={(event) => set("years", event.target.value.replace(/\D/g, "").slice(0, 2))}
+              aria-invalid={missing("years")}
+              placeholder="5"
+              data-testid="onboarding-years"
+            />
+          </label>
+          <label className="block">
+            <Label kinds={["optional"]}>{o.experience}</Label>
+            <Textarea rows={3} maxLength={2000} value={draft.experience} onChange={(event) => set("experience", event.target.value)} placeholder={o.experiencePlaceholder} data-testid="onboarding-experience" />
+          </label>
+        </div>
+        </div>
+      </Section>
 
       {/* ------------------------------------------------ parcours */}
       <Section title={t.pro.parcours.title}>
-        <ParcoursEditor value={parcours} onChange={(patch) => setParcours((current) => ({ ...current, ...patch }))} flags={flags} onFlags={setFlags} />
+        <ParcoursEditor value={parcours} onChange={(patch) => set("parcours", (current) => ({ ...current, ...patch }))} flags={flags} onFlags={(next) => set("flags", next)} showRequirement />
         <div id="field-diploma" className="mt-8 scroll-mt-28" data-missing={missing("diploma") ? "true" : undefined}>
-          <p className="text-[15px] font-semibold text-ink">
+          <Label missing={missing("diploma")} kinds={["required"]}>
             {o.diploma}
-            {missing("diploma") ? <MissingMark /> : null}
-          </p>
-          {initial.qualificationCount > 0 ? (
-            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px] text-muted">
-              <span className="inline-flex items-center gap-2 text-ink2">
-                <Check size={15} strokeWidth={3} className="text-volt" aria-hidden />
-                {o.diplomaKnown(initial.qualificationCount)}
-              </span>
-              <Link href="/pro/profil#qualifications" className="font-semibold text-ink underline underline-offset-4">
-                {o.diplomaManage}
-              </Link>
-            </p>
-          ) : (
-            <>
+          </Label>
               <p className="mt-0.5 max-w-xl text-[13px] leading-snug text-muted">{o.diplomaHint}</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]">
-                <Select value={diplomaKind} onChange={(event) => setDiplomaKind(event.target.value as QualificationKind)} aria-label={t.pro.profile.qualificationKind}>
+                <Select value={draft.diplomaKind} onChange={(event) => set("diplomaKind", event.target.value)} aria-label={t.pro.profile.qualificationKind}>
                   {QUALIFICATION_KINDS.map((kind) => (
                     <option key={kind} value={kind}>
                       {t.common.qualificationKinds[kind]}
@@ -324,8 +482,8 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
                   ))}
                 </Select>
                 <Input
-                  value={diplomaTitle}
-                  onChange={(event) => setDiplomaTitle(event.target.value)}
+                  value={draft.diplomaTitle}
+                  onChange={(event) => set("diplomaTitle", event.target.value)}
                   maxLength={160}
                   placeholder={o.diplomaTitlePlaceholder}
                   aria-label={t.pro.profile.qualificationTitle}
@@ -333,8 +491,6 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
                   data-testid="onboarding-diploma"
                 />
               </div>
-            </>
-          )}
         </div>
       </Section>
 
@@ -343,9 +499,10 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
         <p className="-mt-3 mb-7 max-w-xl text-[14px] leading-relaxed text-muted">{t.pro.where.text}</p>
         <WhereEditor
           value={where}
-          onChange={(patch) => setWhere((current) => ({ ...current, ...patch }))}
+          onChange={(patch) => set("where", (current) => ({ ...current, ...patch }))}
           flags={flags}
-          onFlags={setFlags}
+          onFlags={(next) => set("flags", next)}
+          showRequirement
           missing={(["city", "formats", "departments"] as const).filter((key) => missing(key))}
           cityInputId="onboarding-city"
         />
@@ -353,31 +510,22 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
 
       {/* ------------------------------------------------ usual hours */}
       <Section title={o.hours} id="field-hours">
-        {initial.ruleCount > 0 ? (
-          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[14px]">
-            <span className="inline-flex items-center gap-2 text-ink2">
-              <Check size={15} strokeWidth={3} className="text-volt" aria-hidden />
-              {o.hoursKnown}
-            </span>
-            <Link href="/pro/agenda?vue=disponibilites" className="font-semibold text-ink underline underline-offset-4">
-              {o.hoursManage}
-            </Link>
-          </p>
+        <Label missing={missing("hours")} kinds={["required"]}>
+          {o.hoursHint}
+        </Label>
+        {customHours || fine ? (
+          <AvailabilityEditor initial={rules} />
         ) : (
           <>
-            <p className="-mt-3 mb-5 max-w-xl text-[14px] leading-relaxed text-muted">
-              {o.hoursHint}
-              {missing("hours") ? <MissingMark /> : null}
-            </p>
-            <div className={clsx("grid gap-2 sm:grid-cols-2", missing("hours") && "rounded-[22px] ring-1 ring-danger ring-offset-4 ring-offset-black")}>
+            <div className={clsx("mt-4 grid gap-2 sm:grid-cols-2", missing("hours") && "rounded-[22px] ring-1 ring-danger ring-offset-4 ring-offset-base")}>
               {HOUR_PRESET_KEYS.map((key) => {
-                const active = presets.includes(key);
+                const active = draft.presets.includes(key);
                 return (
                   <button
                     key={key}
                     type="button"
                     aria-pressed={active}
-                    onClick={() => setPresets((current) => (active ? current.filter((item) => item !== key) : [...current, key]))}
+                    onClick={() => set("presets", (current) => (active ? current.filter((item) => item !== key) : [...current, key]))}
                     className={clsx(
                       "press flex min-h-[64px] items-center gap-3 rounded-[20px] border px-4 py-3 text-left",
                       active ? "border-volt bg-volt-soft" : "border-line2 hover:border-ink",
@@ -395,18 +543,22 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
                 );
               })}
             </div>
+            <button type="button" onClick={() => setFine(true)} className="press mt-4 inline-flex min-h-11 items-center text-[14px] font-semibold text-ink underline underline-offset-4" data-testid="onboarding-hours-fine">
+              {o.hoursFine}
+            </button>
           </>
         )}
       </Section>
 
       {/* ------------------------------------------------ prices */}
       <Section title={o.prices} id="field-prices">
+        <RequirementTags kinds={["required"]} className="-mt-3 mb-4 flex" />
         <div className="flex items-start gap-3">
           <div className="grid min-w-0 flex-1 grid-cols-2 gap-3">
             {(
               [
-                { key: "session", value: sessionPrice, set: setSessionPrice, unit: o.perSession, placeholder: "45", invalid: missing("prices") },
-                { key: "month", value: monthlyPrice, set: setMonthlyPrice, unit: o.perMonth, placeholder: "149", invalid: false },
+                { key: "session", value: draft.sessionPrice, set: (value: string) => set("sessionPrice", value), unit: o.perSession, placeholder: "45", invalid: missing("prices") },
+                { key: "month", value: draft.monthlyPrice, set: (value: string) => set("monthlyPrice", value), unit: o.perMonth, placeholder: "149", invalid: false },
               ] as const
             ).map((field) => (
               <label
@@ -455,13 +607,25 @@ export function OnboardingProfile({ initial, sports }: { initial: OnboardingInit
             {o.gaps(gaps.length)}
           </p>
         ) : null}
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <Button type="submit" variant="accent" size="lg" iconRight={ArrowRight} loading={pending && mode === "continue"} disabled={pending} className="sm:min-w-[300px]" data-testid="onboarding-continue">
-            {gaps.length ? o.finish : o.continue}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <Button type="submit" variant="accent" size="lg" iconRight={ArrowRight} loading={continuing} disabled={continuing} className="sm:min-w-[300px]" data-testid="onboarding-continue">
+            {o.continue}
           </Button>
-          <Button variant="ghost" size="lg" loading={pending && mode === "later"} disabled={pending} onClick={() => submit("later")} data-testid="onboarding-later">
-            {o.later}
-          </Button>
+          <span className="inline-flex min-h-6 items-center gap-2 text-[13px] text-muted" aria-live="polite" data-testid="onboarding-save-state" data-state={saveState}>
+            {saveState === "saving" ? (
+              <>
+                <LoaderCircle size={15} className="animate-spin" aria-hidden /> {t.pro.onboarding.saving}
+              </>
+            ) : saveState === "saved" ? (
+              <>
+                <Check size={15} strokeWidth={2.6} className="animate-pop text-volt" aria-hidden /> {t.pro.onboarding.autosaved}
+              </>
+            ) : saveState === "failed" ? (
+              <>
+                <CloudAlert size={15} className="text-danger" aria-hidden /> {t.pro.onboarding.saveFailed}
+              </>
+            ) : null}
+          </span>
         </div>
       </div>
     </form>

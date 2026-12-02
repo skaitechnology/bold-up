@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Check, CheckCheck, ChevronDown, Eye, EyeOff, Info, X } from "lucide-react";
+import { Check, CheckCheck, ChevronDown, Eye, EyeOff, Info, Lock, X } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { useI18n } from "@/lib/i18n/client";
 
@@ -53,6 +53,24 @@ export function FieldTag({ children }: { children: ReactNode }) {
   return <span className="inline-flex h-6 shrink-0 items-center rounded-full bg-sand2 px-2.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink3">{children}</span>;
 }
 
+export type Requirement = "required" | "optional" | "private";
+
+/** « Obligatoire », « Facultatif », « Privé », in plain words next to a label. */
+export function RequirementTags({ kinds, className }: { kinds: readonly Requirement[]; className?: string }) {
+  const { t } = useI18n();
+  const r = t.pro.onboarding.requirement;
+  return (
+    <span className={clsx("flex flex-wrap items-center gap-x-2 text-[12px] font-medium leading-snug", className)}>
+      {kinds.map((kind) => (
+        <span key={kind} className={clsx("inline-flex items-center gap-1", kind === "required" ? "text-volt" : "text-muted")} data-requirement={kind}>
+          {kind === "private" ? <Lock size={11} aria-hidden /> : null}
+          {r[kind]}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 /** The red « ! » next to a label the coach still has to fill in. */
 export function MissingMark() {
   const { t } = useI18n();
@@ -61,7 +79,7 @@ export function MissingMark() {
       role="img"
       aria-label={t.pro.fields.missing}
       title={t.pro.fields.missing}
-      className="animate-pop ml-2 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-danger align-middle text-[11px] font-bold leading-none text-black"
+      className="animate-pop ml-2 inline-flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-danger align-middle text-[11px] font-bold leading-none text-paper"
       data-testid="field-missing"
     >
       !
@@ -82,6 +100,7 @@ export function FieldGroup({
   onHide,
   skipped,
   onSkip,
+  requirement,
   children,
   className,
 }: {
@@ -93,6 +112,8 @@ export function FieldGroup({
   onHide?: () => void;
   skipped?: boolean;
   onSkip?: () => void;
+  /** Shown under the label (onboarding). */
+  requirement?: readonly Requirement[];
   children: ReactNode;
   className?: string;
 }) {
@@ -104,6 +125,7 @@ export function FieldGroup({
         <p id={labelId} className="min-w-0 flex-1 text-[15px] font-semibold leading-snug text-ink">
           {label}
           {missing ? <MissingMark /> : null}
+          {requirement ? <RequirementTags kinds={requirement} className="mt-0.5 flex" /> : null}
         </p>
         {skipped ? <FieldTag>{t.pro.fields.skippedTag}</FieldTag> : hidden ? <FieldTag>{t.pro.fields.hiddenTag}</FieldTag> : null}
         {onSkip ? <SkipToggle skipped={Boolean(skipped)} onToggle={onSkip} /> : null}

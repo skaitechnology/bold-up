@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { homeFor, safeNext } from "@/lib/auth/session";
+import { destinationFor, safeNext } from "@/lib/auth/session";
 import { isSupabaseConfigured, siteUrl } from "@/lib/env";
 import type { ErrorCode } from "@/lib/errors";
 import { getLocale } from "@/lib/i18n/server";
@@ -79,8 +79,7 @@ export async function signUpAction(_prev: AuthFormState, formData: FormData): Pr
   const { error: signInError } = await supabase.auth.signInWithPassword({ email, password });
   if (signInError) return { error: "generic", values };
 
-  const next = safeNext(String(formData.get("next") ?? ""));
-  redirect(role === "coach" ? "/pro" : (next ?? "/"));
+  redirect(role === "coach" ? "/pro" : destinationFor(role, String(formData.get("next") ?? "")));
 }
 
 export async function signInAction(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
@@ -102,8 +101,7 @@ export async function signInAction(_prev: AuthFormState, formData: FormData): Pr
     return { error: profile?.is_suspended ? "suspended" : "generic", values };
   }
 
-  const next = safeNext(String(formData.get("next") ?? ""));
-  redirect(next ?? homeFor(profile.role));
+  redirect(destinationFor(profile.role, String(formData.get("next") ?? "")));
 }
 
 export async function signOutAction() {

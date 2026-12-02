@@ -1,15 +1,14 @@
 import Link from "next/link";
-import { clsx } from "clsx";
-import { ArrowUpRight, Bell, Map as MapIcon, MessageCircle } from "lucide-react";
+import { ArrowUpRight, Bell, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
-import { PlaceIcon } from "@/components/brand/kind-icon";
 import { Logo } from "@/components/brand/logo";
 import { ButtonLink } from "@/components/ui/button";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { getShellData } from "@/lib/data/shell";
 import { getI18n } from "@/lib/i18n/server";
-import { LanguageSwitch } from "./language-switch";
-import { NavGroup, NavLink } from "./nav-link";
+import { NavLink } from "./nav-link";
 import { ProMark } from "./site-pro-mark";
+import { SoonItem } from "./soon-item";
 import { UserMenu } from "./user-menu";
 
 /** Round header button (messages, notifications) with a volt dot when something is unread. */
@@ -28,15 +27,12 @@ function IconLink({ href, label, unread, unreadLabel, children }: { href: string
 }
 
 /**
- * Header of BoldUP (the athletes' side). Desktop: the logo, the sections (the map first,
- * the places under one word), the way to BoldUP Pro for coaches, the language, then
- * messages, notifications and the account. Phones keep the logo, the two inboxes and the
- * account: the sections are in the tab bar.
+ * Header of BoldUP (the athletes' side). Desktop: the map and the search first, then events and
+ * the agenda. Phones keep the logo (home), the theme and the inboxes: sections are in the tab bar.
  */
 export async function SiteHeader() {
   const [{ t }, { user, unreadNotifications, unreadMessages }] = await Promise.all([getI18n(), getShellData()]);
   const nav = t.common.nav;
-  const also = t.places.also;
   const isCoach = user?.role === "coach";
   const proHref = isCoach ? "/pro" : user ? "/devenir-coach" : "/inscription?role=coach";
 
@@ -51,30 +47,19 @@ export async function SiteHeader() {
       <div className="mx-auto flex h-16 max-w-[1320px] items-center gap-3 px-4 md:h-[72px] md:px-8">
         <Logo />
         <nav aria-label={nav.menu} className="ml-3 hidden items-center md:flex lg:ml-6">
-          <NavLink href="/carte" featured>
-            <MapIcon size={16} aria-hidden className="text-volt" />
-            {nav.map}
-          </NavLink>
-          <NavLink href="/coachs" match={["/coachs", "/coach"]}>
-            {nav.coaches}
+          <NavLink href="/carte">{nav.map}</NavLink>
+          <NavLink href="/recherche" match={["/recherche", "/coach"]}>
+            {t.search.nav.search}
           </NavLink>
           <NavLink href="/evenements" match={["/evenements", "/evenement"]}>
             {nav.events}
           </NavLink>
-          <NavGroup
-            label={nav.places}
-            items={[
-              { href: "/clubs", match: ["/clubs", "/club"], label: also.clubs, text: also.clubsText, icon: <PlaceIcon category="club" size={18} /> },
-              { href: "/street-workout", match: ["/street-workout"], label: also.spots, text: also.spotsText, icon: <PlaceIcon category="street_workout" size={18} /> },
-              { href: "/salles", match: ["/salles", "/salle"], label: also.venues, text: also.venuesText, icon: <PlaceIcon category="gym" size={18} /> },
-              { href: "/salles?type=shop", label: also.shops, text: also.shopsText, icon: <PlaceIcon category="shop" size={18} /> },
-            ]}
-          />
           {user?.role === "customer" ? (
             <NavLink href="/reservations" className="hidden lg:inline-flex">
               {nav.agenda}
             </NavLink>
           ) : null}
+          <SoonItem variant="header" />
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5">
@@ -92,10 +77,7 @@ export async function SiteHeader() {
               <ArrowUpRight size={15} aria-hidden className="text-muted transition-[color,translate] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-volt" />
             </Link>
           ) : null}
-          {/* signed in, phones find the language in the account menu: the header keeps the inboxes */}
-          <span className={clsx("mr-1", user && "hidden md:block")}>
-            <LanguageSwitch />
-          </span>
+          <ThemeToggle />
           {user ? (
             <>
               <IconLink href={isCoach ? "/pro/messages" : "/messages"} label={nav.messages} unread={user.role === "admin" ? 0 : unreadMessages} unreadLabel={nav.unread}>

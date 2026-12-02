@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { HOUR_PRESET_KEYS, formatColumns, mergeOwnedKeys, presetRules } from "@/components/pro/profile-draft";
+import { HOUR_PRESET_KEYS, formatColumns, mergeOwnedKeys, presetRules, presetsFromRules } from "@/components/pro/profile-draft";
 import { NOTIFICATION_PREF_KEYS } from "@/components/pro/settings";
 import {
   COACH_FIELD_KEYS,
@@ -42,9 +42,9 @@ async function coachContext() {
 // a write, stay on `coach_profiles`.
 
 function refresh(slug?: string | null) {
-  for (const path of ["/pro", "/pro/profil", "/pro/documents", "/pro/agenda", "/pro/bienvenue", "/pro/abonnement"]) revalidatePath(path);
+  for (const path of ["/pro", "/pro/profil", "/pro/documents", "/pro/agenda", "/pro/bienvenue", "/pro/abonnement", "/pro/revenus"]) revalidatePath(path);
   if (slug) revalidatePath(`/coach/${slug}`);
-  revalidatePath("/coachs");
+  revalidatePath("/recherche");
 }
 
 const text = (max: number) => z.string().trim().max(max);
@@ -321,6 +321,12 @@ const onboardingSchema = z.object({
   firstName: text(40),
   lastName: text(40),
   birthDate,
+  phone: text(20).regex(/^[0-9+().\s-]*$/),
+  address: text(200),
+  postalCode: text(10),
+  addressCity: text(80),
+  yearsExperience: z.number().int().min(0).max(60).nullable(),
+  experience: text(2000),
   headline: text(120),
   bio: text(1200),
   sports: z.array(z.uuid()).max(10),
@@ -328,7 +334,7 @@ const onboardingSchema = z.object({
   interventions: text(1200),
   specialties: tags,
   languages: tags,
-  /** Declared when the coach has no qualification yet. */
+  /** The main qualification: declared once, then corrected in place. */
   diploma: z.object({ kind: z.enum(QUALIFICATION_KINDS), title: text(160) }).nullable(),
   place: placeSchema.nullable(),
   formats: formatKeys,
@@ -336,7 +342,7 @@ const onboardingSchema = z.object({
   departments: departmentCodes,
   radius: z.number().int().min(1).max(50),
   school: text(120),
-  /** Used when the coach has no weekly hours yet. */
+  /** Used while the weekly hours are not set day by day. */
   hourPresets: z.array(z.enum(HOUR_PRESET_KEYS as [string, ...string[]])).max(HOUR_PRESET_KEYS.length),
   sessionPrice: z.number().min(0).max(1000).nullable(),
   monthlyPrice: z.number().min(0).max(10000).nullable(),
@@ -346,25 +352,27 @@ const onboardingSchema = z.object({
 export type OnboardingInput = z.input<typeof onboardingSchema>;
 
 /**
- * Saves everything the first onboarding step holds, complete or not: a coach can stop
- * half-way and find it all again. What "complete" means is decided elsewhere (the screen
- * shows the gaps, the database decides whether the profile can be submitted).
+ * Saves everything the first onboarding step holds, complete or not: called on its own while
+ * the coach types, and by « Continuer ». Saving twice the same thing changes nothing. What
+ * "complete" means is decided elsewhere (the screen shows the gaps, the database decides
+ * whether the profile can be submitted).
  */
-export async function saveOnboardingAction(input: OnboardingInput): Promise<ActionResult> {
+export async function saveOnboardingAction(input: OnboardingInput, autosave = false): Promise<ActionResult> {
   const parsed = onboardingSchema.safeParse(input);
   if (!parsed.success) return fail("invalid_input");
   const value = parsed.data;
   const { supabase, userId } = await coachContext();
   if (!userId) return fail("not_authenticated");
 
-  const [{ data: current }, { data: services }, { count: qualificationCount }, { count: ruleCount }, { data: existingSports }] = await Promise.all([
+  const [{ data: current }, { data: services }, { data: qualifications }, { data: rules }, { data: existingSports }, { data: account }] = await Promise.all([
     supabase.from("coach_profiles").select("display_name, headline, city, slug").eq("id", userId).maybeSingle(),
     supabase.from("coach_services").select("id").eq("coach_id", userId).order("sort_order").order("created_at"),
-    supabase.from("coach_qualifications").select("id", { count: "exact", head: true }).eq("coach_id", userId),
-    supabase.from("availability_rules").select("id", { count: "exact", head: true }).eq("coach_id", userId),
+    supabase.from("coach_qualifications").select("id, kind, title").eq("coach_id", userId).order("created_at").limit(1),
+    supabase.from("availability_rules").select("weekday, start_time, end_time").eq("coach_id", userId),
     supabase.from("coach_sports").select("sport_id").eq("coach_id", userId),
+    supabase.from("profiles").select("address, postal_code, city").eq("id", userId).maybeSingle(),
   ]);
-  if (!current) return fail("not_a_coach");
+  if (!current || !account) return fail("not_a_coach");
 
   const displayName = `${value.firstName} ${value.lastName}`.trim();
   const city = value.place?.name ?? current.city;
@@ -383,6 +391,8 @@ export async function saveOnboardingAction(input: OnboardingInput): Promise<Acti
       headline,
       bio: value.bio,
       birth_date: value.birthDate,
+      years_experience: value.yearsExperience,
+      experience: value.experience,
       palmares: value.palmares,
       interventions: value.interventions,
       specialties: [...new Set(value.specialties)],
@@ -403,8 +413,19 @@ export async function saveOnboardingAction(input: OnboardingInput): Promise<Acti
     .maybeSingle();
   if (error) return fail(toErrorCode(error));
 
-  // The account carries the same name (it signs messages and bookings).
-  if (displayName.length >= 2) await supabase.from("profiles").update({ full_name: displayName.slice(0, 80) }).eq("id", userId);
+  // The account carries the same name (it signs messages and bookings), and the private details.
+  const address = { address: value.address || null, postal_code: value.postalCode || null, city: value.addressCity || null };
+  const moved = address.address !== account.address || address.postal_code !== account.postal_code || address.city !== account.city;
+  const { error: accountError } = await supabase
+    .from("profiles")
+    .update({
+      ...(displayName.length >= 2 ? { full_name: displayName.slice(0, 80) } : {}),
+      phone: value.phone || null,
+      // a point computed for the previous address no longer applies
+      ...(moved ? { ...address, lat: null, lng: null } : {}),
+    })
+    .eq("id", userId);
+  if (accountError) return fail(toErrorCode(accountError));
 
   // disciplines
   const had = new Set((existingSports ?? []).map((row) => row.sport_id));
@@ -433,17 +454,30 @@ export async function saveOnboardingAction(input: OnboardingInput): Promise<Acti
   }
 
   // The database forces status = 'declared': only an administrator verifies a qualification.
-  if (value.diploma && value.diploma.title.length >= 2 && (qualificationCount ?? 0) === 0) {
-    const { error: qualificationError } = await supabase.from("coach_qualifications").insert({ coach_id: userId, kind: value.diploma.kind, title: value.diploma.title });
+  if (value.diploma && value.diploma.title.length >= 2) {
+    const main = qualifications?.[0];
+    const changed = !main || main.kind !== value.diploma.kind || main.title !== value.diploma.title;
+    const { error: qualificationError } = !changed
+      ? { error: null }
+      : main
+        ? await supabase.from("coach_qualifications").update({ kind: value.diploma.kind, title: value.diploma.title }).eq("id", main.id).eq("coach_id", userId)
+        : await supabase.from("coach_qualifications").insert({ coach_id: userId, kind: value.diploma.kind, title: value.diploma.title });
     if (qualificationError) return fail(toErrorCode(qualificationError));
   }
 
-  if ((ruleCount ?? 0) === 0 && value.hourPresets.length) {
-    const { error: rulesError } = await supabase.from("availability_rules").insert(presetRules(value.hourPresets).map((rule) => ({ ...rule, coach_id: userId })));
-    if (rulesError) return fail(toErrorCode(rulesError));
+  // Presets only replace presets: hours set day by day are never overwritten here.
+  const presets = presetsFromRules(rules ?? []);
+  if (presets && HOUR_PRESET_KEYS.some((key) => presets.includes(key) !== value.hourPresets.includes(key))) {
+    const { error: clearError } = await supabase.from("availability_rules").delete().eq("coach_id", userId);
+    if (clearError) return fail(toErrorCode(clearError));
+    if (value.hourPresets.length) {
+      const { error: rulesError } = await supabase.from("availability_rules").insert(presetRules(value.hourPresets).map((rule) => ({ ...rule, coach_id: userId })));
+      if (rulesError) return fail(toErrorCode(rulesError));
+    }
   }
 
-  refresh(data?.slug);
+  if (autosave) revalidatePath("/pro/bienvenue");
+  else refresh(data?.slug);
   return ok();
 }
 

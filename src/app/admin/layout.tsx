@@ -5,9 +5,10 @@ import type { ReactNode } from "react";
 import { ArrowUpRight, LogOut } from "lucide-react";
 import { AdminNav } from "@/components/admin/admin-nav";
 import { Logo } from "@/components/brand/logo";
-import { LanguageSwitch } from "@/components/site/language-switch";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { signOutAction } from "@/lib/actions/auth";
 import { requireAdmin } from "@/lib/auth/session";
+import { countReportedReviews } from "@/lib/data/admin";
 import { initials } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
 import { createClient } from "@/lib/supabase/server";
@@ -17,12 +18,15 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: { default: t.common.nav.admin, template: `%s · ${t.common.nav.admin} · BoldUP` }, robots: { index: false, follow: false } };
 }
 
-/** Back office: a side navigation on desktop, a row of pills under the header on phones. Black, hairlines, volt for what waits. */
+/** Back office: a side navigation on desktop, a row of pills under the header on phones. Hairlines, volt for what waits. */
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   // Server-side gate: anyone who is not an admin gets a 404 before anything renders.
   const user = await requireAdmin();
   const [{ t }, supabase] = await Promise.all([getI18n(), createClient()]);
-  const { count } = await supabase.from("coach_profiles").select("id", { count: "exact", head: true }).eq("verification_status", "awaiting_review");
+  const [{ count }, reported] = await Promise.all([
+    supabase.from("coach_profiles").select("id", { count: "exact", head: true }).eq("verification_status", "awaiting_review"),
+    countReportedReviews(),
+  ]);
   const pending = count ?? 0;
   const tag = <span className="rounded-full px-2 py-[3px] text-[9.5px] font-bold uppercase leading-none tracking-[0.14em] text-ink2 ring-1 ring-inset ring-line2">{t.common.nav.admin}</span>;
 
@@ -34,7 +38,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           {tag}
         </div>
         <div className="mt-9 flex-1">
-          <AdminNav pending={pending} orientation="vertical" />
+          <AdminNav pending={pending} reported={reported} orientation="vertical" />
         </div>
         <Link href="/" className="press mb-4 flex h-11 items-center justify-between gap-2.5 rounded-2xl px-3.5 text-[14px] font-medium text-muted transition-colors hover:bg-sand hover:text-ink focus-visible:!rounded-2xl">
           {t.admin.nav.backToSite}
@@ -45,7 +49,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
           <p className="min-w-0 flex-1 truncate text-[12.5px] text-muted">{user.email}</p>
         </div>
         <div className="mt-4 flex items-center justify-between px-1">
-          <LanguageSwitch />
+          <ThemeToggle />
           <form action={signOutAction}>
             <button
               type="submit"
@@ -68,7 +72,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
               {tag}
             </span>
             <div className="flex shrink-0 items-center gap-1.5">
-              <LanguageSwitch />
+              <ThemeToggle />
               <form action={signOutAction}>
                 <button type="submit" aria-label={t.common.nav.logout} className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-ink2 transition-colors hover:bg-sand focus-visible:!rounded-full">
                   <LogOut size={18} aria-hidden />
@@ -76,7 +80,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
               </form>
             </div>
           </div>
-          <AdminNav pending={pending} orientation="horizontal" />
+          <AdminNav pending={pending} reported={reported} orientation="horizontal" />
         </header>
         <main id="contenu" className="mx-auto w-full max-w-[1240px] px-5 pb-20 pt-7 md:px-10 md:pt-12">
           <PageFade>{children}</PageFade>

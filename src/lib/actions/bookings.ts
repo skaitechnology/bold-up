@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { LOCATION_KINDS } from "@/lib/domain";
 import { fail, ok, toErrorCode, type ActionResult } from "@/lib/errors";
@@ -64,6 +65,27 @@ export async function respondBookingAction(bookingId: string, action: string): P
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("respond_booking", { p_booking_id: parsed.data.bookingId, p_action: parsed.data.action });
   if (error || !data) return fail(toErrorCode(error));
-  for (const path of ["/reservations", "/pro", "/pro/demandes", "/pro/agenda"]) revalidatePath(path);
+  for (const path of ["/reservations", "/pro", "/pro/demandes", "/pro/agenda", "/pro/notifications", "/pro/clients"]) revalidatePath(path);
   return ok({ status: data });
+}
+
+/** Moves a confirmed session to another open slot. The database re-checks the coach and the slot, and tells the client. */
+export async function rescheduleBookingAction(bookingId: string, startsAt: string): Promise<ActionResult> {
+  const parsed = z.object({ bookingId: z.uuid(), startsAt: z.iso.datetime({ offset: true }) }).safeParse({ bookingId, startsAt });
+  if (!parsed.success) return fail("invalid_input");
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("reschedule_booking", { p_booking_id: parsed.data.bookingId, p_starts_at: parsed.data.startsAt });
+  if (error) return fail(toErrorCode(error));
+  for (const path of ["/reservations", "/pro", "/pro/demandes", "/pro/agenda", "/pro/notifications", "/pro/clients"]) revalidatePath(path);
+  return ok();
+}
+
+/** Opens the conversation between the signed-in coach and one of their clients. */
+export async function messageClientAction(formData: FormData) {
+  const customerId = String(formData.get("customerId") ?? "");
+  if (!z.uuid().safeParse(customerId).success) redirect("/pro/messages");
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("coach_open_conversation", { p_customer_id: customerId });
+  if (error || !data) redirect("/pro/messages");
+  redirect(`/pro/messages/${data}`);
 }

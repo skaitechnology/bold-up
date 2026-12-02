@@ -8,7 +8,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Field, Input, Select, Switch } from "@/components/ui/field";
 import { SegmentedControl } from "@/components/ui/segmented";
 import { addDayOffAction, deleteDayOffAction, saveBookingSettingsAction } from "@/lib/actions/pro";
-import { requireCoach } from "@/lib/auth/session";
+import { requireActiveCoach } from "@/lib/auth/session";
 import { parseCalendarView, parseDateKey } from "@/lib/calendar";
 import { listBookings } from "@/lib/data/bookings";
 import { getOwnCoach, listBlocks, listDaysOff } from "@/lib/data/pro";
@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProAgendaPage({ searchParams }: { searchParams: Promise<{ vue?: string; semaine?: string; cal?: string; date?: string }> }) {
-  const user = await requireCoach("/pro/agenda");
+  const user = await requireActiveCoach("/pro/agenda");
   const [params, { t, locale }, coach, bookings, daysOff, blocks] = await Promise.all([
     searchParams,
     getI18n(),
@@ -51,7 +51,7 @@ export default async function ProAgendaPage({ searchParams }: { searchParams: Pr
       customerId: booking.customer.id,
       customerName: booking.customer.name,
       service: booking.service_name,
-      location: t.common.locations[booking.location_kind],
+      location: booking.location_kind === "to_agree" ? t.pro.session.toAgree : t.common.locations[booking.location_kind],
       message: booking.message,
     }));
 
@@ -79,7 +79,7 @@ export default async function ProAgendaPage({ searchParams }: { searchParams: Pr
             blocks={blocks}
             daysOff={daysOff.map((item) => ({ from: item.starts_on, to: item.ends_on }))}
             rules={coach.availability_rules.map((rule) => ({ weekday: rule.weekday, start_time: rule.start_time, end_time: rule.end_time }))}
-            policy={{ freeHours: coach.cancel_free_hours, feePct: coach.cancel_fee_pct }}
+            coach={{ id: user.id, name: coach.display_name || user.fullName }}
             initialView={parseCalendarView(params.cal)}
             initialDate={parseDateKey(params.date) ?? parseDateKey(params.semaine)}
           />

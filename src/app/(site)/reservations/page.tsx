@@ -63,7 +63,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
       };
     });
 
-  const tab = (active: boolean) => clsx("press inline-flex h-10 items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors", active ? "bg-ink text-black" : "text-muted hover:text-ink");
+  const tab = (active: boolean) => clsx("press inline-flex h-10 items-center gap-2 rounded-full px-5 text-[14px] font-semibold transition-colors", active ? "bg-ink text-paper" : "text-muted hover:text-ink");
 
   return (
     <div className="mx-auto max-w-[1040px] px-6 py-10 md:px-8 md:py-14">
@@ -118,7 +118,6 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
         today={today}
         initialView={parseCalendarView(params.cal)}
         initialDate={parseDateKey(params.date)}
-        extraTab={{ href: "/activite", label: t.calendar.activity, title: t.calendar.activityHint, testId: "agenda-activity" }}
       />
 
       <div className="mt-10 flex flex-wrap items-center justify-between gap-3">
@@ -130,7 +129,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             {a.past} <span className="tabular text-[12.5px] opacity-60">{past.length}</span>
           </Link>
         </div>
-        <ButtonLink href="/coachs" variant="secondary" size="sm" icon={Search}>
+        <ButtonLink href="/recherche" variant="secondary" size="sm" icon={Search}>
           {a.findCoach}
         </ButtonLink>
       </div>
@@ -143,7 +142,7 @@ export default async function BookingsPage({ searchParams }: { searchParams: Pro
             {view === "upcoming" ? (
               <>
                 <p className="mt-2 max-w-sm text-[14.5px] leading-relaxed text-muted">{a.emptyUpcomingText}</p>
-                <ButtonLink href="/coachs" variant="accent" icon={Search} className="mt-6">
+                <ButtonLink href="/recherche" variant="accent" icon={Search} className="mt-6">
                   {a.findCoach}
                 </ButtonLink>
               </>

@@ -103,7 +103,7 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
         <button
           type="button"
           onClick={() => onDay(jump)}
-          className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-black hover:bg-ink3"
+          className="press inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper hover:bg-ink3"
           data-testid="next-available"
         >
           {c.slots.nextAvailable}
@@ -186,12 +186,12 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                       data-testid="day-available"
                       className={clsx(
                         "relative flex h-[52px] w-[50px] shrink-0 flex-col items-center justify-center rounded-[16px] text-center transition-[background-color,color,transform] duration-150 ease-out-soft active:scale-95",
-                        active ? "bg-ink text-black" : "bg-sand text-ink hover:bg-sand2",
+                        active ? "bg-ink text-paper" : "bg-sand text-ink hover:bg-sand2",
                       )}
                     >
                       <span className="text-[10px] font-semibold uppercase tracking-[0.08em] opacity-70">{weekdayShort(key, locale)}</span>
                       <span className="stat mt-0.5 text-[19px]">{dayNumber(key)}</span>
-                      {key === today ? <span aria-hidden className={clsx("absolute bottom-1 h-1 w-1 rounded-full", active ? "bg-black" : "bg-volt")} /> : null}
+                      {key === today ? <span aria-hidden className={clsx("absolute bottom-1 h-1 w-1 rounded-full", active ? "bg-paper" : "bg-volt")} /> : null}
                     </button>
                     <div className="grid min-w-0 flex-1 grid-cols-4 content-center gap-1.5">
                       {shown.map((slot) => (
@@ -256,12 +256,12 @@ export function SlotPicker({ slots, today, day, startsAt, onDay, onSlot }: Props
                       className={clsx(
                         "relative flex h-11 min-w-0 flex-col items-center justify-center rounded-[14px] text-[14px] tabular transition-[background-color,color,transform] duration-150 ease-out-soft enabled:active:scale-95",
                         !inMonth && "invisible",
-                        active ? "bg-ink font-bold text-black" : available ? "bg-sand font-semibold text-ink hover:bg-sand2" : "text-faint disabled:cursor-default",
+                        active ? "bg-ink font-bold text-paper" : available ? "bg-sand font-semibold text-ink hover:bg-sand2" : "text-faint disabled:cursor-default",
                         key === today && !active && "ring-1 ring-inset ring-line2",
                       )}
                     >
                       {dayNumber(key)}
-                      {available ? <span aria-hidden className={clsx("absolute bottom-1.5 h-1 w-1 rounded-full", active ? "bg-black" : "bg-volt")} /> : null}
+                      {available ? <span aria-hidden className={clsx("absolute bottom-1.5 h-1 w-1 rounded-full", active ? "bg-paper" : "bg-volt")} /> : null}
                     </button>
                   );
                 })}

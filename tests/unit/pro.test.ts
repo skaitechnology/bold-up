@@ -51,7 +51,15 @@ import {
   specialtiesToStore,
   splitName,
   whereFromRow,
+  ONBOARDING_GAP_KEYS,
+  isBirthDate,
+  isPhone,
+  onboardingStatus,
+  parseYears,
+  presetsFromRules,
+  stepToShow,
 } from "@/components/pro/profile-draft";
+import { mergeDraft, type OnboardingDraft } from "@/components/pro/onboarding-draft";
 import { readNotificationPrefs, readSocials, socialUrl } from "@/components/pro/settings";
 import { clientSummaries, dailyFigures, explorerWindow, monthFigures, monthlyFigures, percentChange, recentTransactions, weeklyFigures, type StatSession } from "@/components/pro/stats";
 import { applyImprintAction, demoPayout, nextImprintState, readImprints } from "@/lib/demo/pro";
@@ -359,6 +367,12 @@ describe("onboarding validation", () => {
     hasPhoto: true,
     firstName: "Léa",
     lastName: "Fontaine",
+    birthDate: "1994-03-12",
+    phone: "06 12 34 56 78",
+    address: "1 rue des Écoles",
+    postalCode: "94000",
+    addressCity: "Créteil",
+    years: "8",
     bio: "Coach diplômée d'État depuis 8 ans, spécialisée en remise en forme.",
     sports: ["id"],
     hasDiploma: true,
@@ -376,8 +390,60 @@ describe("onboarding validation", () => {
     expect(onboardingGaps({ ...complete, firstName: " ", sports: [], hasHours: false, sessionPrice: 0 })).toEqual(["first_name", "sports", "hours", "prices"]);
   });
   it("asks for everything on an empty profile", () => {
-    const empty = { hasPhoto: false, firstName: "", lastName: "", bio: "", sports: [], hasDiploma: false, hasCity: false, formats: [], departments: [], hasHours: false, sessionPrice: null };
-    expect(onboardingGaps(empty)).toHaveLength(11);
+    const empty = { hasPhoto: false, firstName: "", lastName: "", birthDate: "", phone: "", address: "", postalCode: "", addressCity: "", years: "", bio: "", sports: [], hasDiploma: false, hasCity: false, formats: [], departments: [], hasHours: false, sessionPrice: null };
+    expect(onboardingGaps(empty)).toHaveLength(ONBOARDING_GAP_KEYS.length);
+  });
+});
+
+describe("onboarding details", () => {
+  it("accepts a real date, phone and number of years, and nothing half typed", () => {
+    expect(isBirthDate("1994-03-12", "2026-12-02")).toBe(true);
+    for (const value of ["", "0002-03-12", "1919-12-31", "2026-12-03", "12/03/1994"]) expect(isBirthDate(value, "2026-12-02"), value).toBe(false);
+    expect(isPhone("+33 6 12 34 56 78")).toBe(true);
+    for (const value of ["", "06 12", "appelez-moi"]) expect(isPhone(value), value).toBe(false);
+    expect([parseYears("0"), parseYears(" 8 "), parseYears("61"), parseYears(""), parseYears("2,5")]).toEqual([0, 8, null, null, null]);
+  });
+  it("recognises hours made of presets, and leaves hours set by hand alone", () => {
+    expect(presetsFromRules([])).toEqual([]);
+    expect(presetsFromRules(presetRules(["mornings", "weekend"]))).toEqual(["mornings", "weekend"]);
+    // the database answers with seconds
+    expect(presetsFromRules(presetRules(["evenings"]).map((rule) => ({ ...rule, start_time: `${rule.start_time}:00`, end_time: `${rule.end_time}:00` })))).toEqual(["evenings"]);
+    expect(presetsFromRules([...presetRules(["mornings"]), { weekday: 6, start_time: "10:00", end_time: "11:00" }])).toBeNull();
+    expect(presetsFromRules([{ weekday: 1, start_time: "07:00", end_time: "12:00" }])).toBeNull();
+  });
+  it("gives a draft back after a reload, and ignores one it cannot read", () => {
+    const saved = { firstName: "Léa", bio: "", sportIds: ["a"], presets: [], phone: "" } as unknown as OnboardingDraft;
+    expect(mergeDraft(saved, null)).toBe(saved);
+    expect(mergeDraft(saved, "{oops")).toBe(saved);
+    expect(mergeDraft(saved, JSON.stringify({ bio: "En cours", sportIds: ["a", "b"], phone: null, presets: "x", other: 1 }))).toEqual({ ...saved, bio: "En cours", sportIds: ["a", "b"] });
+  });
+});
+
+describe("where a coach stands in the onboarding", () => {
+  const all = { profile: true, documents: true };
+  it("shows one status, from the application and what is missing", () => {
+    expect(onboardingStatus("draft", { profile: false, documents: false })).toBe("incomplete");
+    expect(onboardingStatus("draft", { profile: false, documents: true })).toBe("incomplete");
+    expect(onboardingStatus("draft", { profile: true, documents: false })).toBe("documents");
+    expect(onboardingStatus("draft", all)).toBe("ready");
+    expect(onboardingStatus("awaiting_review", all)).toBe("pending");
+    expect(onboardingStatus("approved", all)).toBe("approved");
+    expect(onboardingStatus("changes_requested", { profile: true, documents: false })).toBe("changes");
+    expect(onboardingStatus("rejected", all)).toBe("refused");
+    expect(onboardingStatus("suspended", all)).toBe("refused");
+  });
+  it("opens a step only when the previous one is complete, whatever the address asks for", () => {
+    expect(stepToShow("documents", "draft", { profile: false, documents: false })).toBe("profile");
+    expect(stepToShow("validation", "draft", { profile: false, documents: true })).toBe("profile");
+    expect(stepToShow("validation", "draft", { profile: true, documents: false })).toBe("documents");
+    expect(stepToShow(undefined, "draft", { profile: true, documents: false })).toBe("documents");
+    expect(stepToShow("profil", "draft", all)).toBe("profile");
+    expect(stepToShow("validation", "draft", all)).toBe("review");
+    expect(stepToShow("n'importe quoi", "draft", all)).toBe("review");
+  });
+  it("lets corrections be made, and locks the application during the review", () => {
+    expect(stepToShow("profil", "changes_requested", all)).toBe("profile");
+    expect(stepToShow("profil", "awaiting_review", all)).toBe("review");
   });
 });
 

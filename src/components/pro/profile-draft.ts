@@ -144,15 +144,81 @@ export const ONBOARDING_BIO_MAX = 400;
 export const BIO_MIN = 40; // the database's own rule for a complete profile
 
 /** What step 1 checks, in the order the fields appear on screen. */
-export const ONBOARDING_GAP_KEYS = ["photo", "last_name", "first_name", "bio", "sports", "diploma", "city", "formats", "departments", "hours", "prices"] as const;
+export const ONBOARDING_GAP_KEYS = ["photo", "last_name", "first_name", "birth_date", "phone", "address", "bio", "sports", "years", "diploma", "city", "formats", "departments", "hours", "prices"] as const;
 export type OnboardingGap = (typeof ONBOARDING_GAP_KEYS)[number];
+
+/** A real date, between 1920 and today. A date being typed (« 0002-05-04 ») is not one yet. */
+export function isBirthDate(value: string, today: string = new Date().toISOString().slice(0, 10)): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(value) && value >= "1920-01-01" && value <= today;
+}
+/** Digits and the usual separators, at least eight digits. */
+export function isPhone(value: string): boolean {
+  return /^[0-9+().\s-]*$/.test(value) && value.replace(/\D/g, "").length >= 8;
+}
+/** « 8 » → 8. Null when it is not a whole number between 0 and 60. */
+export function parseYears(text: string): number | null {
+  return /^\d{1,2}$/.test(text.trim()) && Number(text) <= 60 ? Number(text) : null;
+}
+
+/** The presets a set of weekly rules is exactly made of; null when the hours were set by hand. */
+export function presetsFromRules(rules: readonly { weekday: number; start_time: string; end_time: string }[]): HourPreset[] | null {
+  const keys = new Set(rules.map((rule) => `${rule.weekday} ${rule.start_time.slice(0, 5)} ${rule.end_time.slice(0, 5)}`));
+  const ruleKeys = (preset: HourPreset) => presetRules([preset]).map((rule) => `${rule.weekday} ${rule.start_time} ${rule.end_time}`);
+  const found = HOUR_PRESET_KEYS.filter((preset) => ruleKeys(preset).every((key) => keys.has(key)));
+  return found.flatMap(ruleKeys).length === keys.size ? found : null;
+}
+
+// ---------------------------------------------------------------- where a coach stands
+
+export const ONBOARDING_STATUSES = ["incomplete", "documents", "ready", "pending", "approved", "changes", "refused"] as const;
+export type OnboardingStatus = (typeof ONBOARDING_STATUSES)[number];
+
+/**
+ * The one status shown to a coach, from the state of the application and what is still missing.
+ * Corrections and refusals stay on screen until the coach sends the application again.
+ */
+export function onboardingStatus(verification: string, done: { profile: boolean; documents: boolean }): OnboardingStatus {
+  if (verification === "approved") return "approved";
+  if (verification === "awaiting_review") return "pending";
+  if (verification === "changes_requested") return "changes";
+  if (verification === "rejected" || verification === "suspended") return "refused";
+  if (!done.profile) return "incomplete";
+  return done.documents ? "ready" : "documents";
+}
+
+export type OnboardingStep = "profile" | "documents" | "review";
+export const ONBOARDING_STEP_PARAM: Record<OnboardingStep, string> = { profile: "profil", documents: "documents", review: "validation" };
+
+/** The furthest step a coach may open: each one needs the previous one to be complete. */
+export function furthestStep(verification: string, done: { profile: boolean; documents: boolean }): OnboardingStep {
+  if (verification === "awaiting_review" || verification === "suspended") return "review";
+  if (!done.profile) return "profile";
+  return done.documents ? "review" : "documents";
+}
+
+/** The step to show: what the address asks for when it is open, otherwise the furthest one. */
+export function stepToShow(asked: string | undefined, verification: string, done: { profile: boolean; documents: boolean }): OnboardingStep {
+  const order: OnboardingStep[] = ["profile", "documents", "review"];
+  const furthest = furthestStep(verification, done);
+  // nothing can be edited while the application is being reviewed
+  if (verification === "awaiting_review" || verification === "suspended") return "review";
+  const wanted = order.find((step) => ONBOARDING_STEP_PARAM[step] === asked);
+  return wanted && order.indexOf(wanted) <= order.indexOf(furthest) ? wanted : furthest;
+}
 
 export type OnboardingCheck = {
   hasPhoto: boolean;
   firstName: string;
   lastName: string;
+  birthDate: string;
+  phone: string;
+  address: string;
+  postalCode: string;
+  addressCity: string;
   bio: string;
   sports: readonly string[];
+  /** Whole years of experience, as typed. */
+  years: string;
   /** A qualification is already declared, or a title was typed. */
   hasDiploma: boolean;
   hasCity: boolean;
@@ -172,8 +238,12 @@ export function onboardingGaps(check: OnboardingCheck): OnboardingGap[] {
     photo: !check.hasPhoto,
     last_name: check.lastName.trim().length < 1,
     first_name: check.firstName.trim().length < 1,
+    birth_date: !isBirthDate(check.birthDate),
+    phone: !isPhone(check.phone),
+    address: check.address.trim().length < 3 || check.postalCode.trim().length < 3 || check.addressCity.trim().length < 1,
     bio: check.bio.trim().length < BIO_MIN,
     sports: check.sports.length === 0,
+    years: parseYears(check.years) == null,
     diploma: !check.hasDiploma,
     city: !check.hasCity,
     formats: check.formats.length === 0,

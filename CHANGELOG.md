@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.4.0 — Feedback of 2 December 2026
+
+### Added
+- Two themes (dark and light, `data-theme`, cookie `bu_theme`), switched from the header and the settings.
+- Global search `/recherche`: keywords over coaches, places and events, grid or list, budget sliders, five discipline categories that unfold. `/coachs` redirects to it.
+- Map rebuilt for places only: towns, real commune borders, tilted view on a place, live weather (Open-Meteo).
+- Street workout reviews (stars, text, photos, reports) and moderation in `/admin/avis`.
+- Second coach badge (SAP), with an explanation and no tax promise.
+- Session reminders, manual and automatic, with a history; moving a session.
+- Coach onboarding in three mandatory steps; `/pro/clients`, `/pro/revenus`.
+- Private address on the profile, used for what is nearby.
+
+### Changed
+- Home: one question, one field, coaches, then events in two columns. Weather, places and map sections removed.
+- Navigation: Carte, Agenda, magnifier, « ? — Bientôt », Mon profil. `/activite` and `/pro/suivi` are closed for now.
+- Language choice moved to the settings and the footer.
+
+### Database
+Migrations `20261202100000` to `20261202100400`, additive: nothing is deleted. Apply them before deploying the code.
+
 ## 0.3.0 — Noir / Volt (2026-11-30, live on https://bold-up.vercel.app since 2026-12-01)
 
 A complete redesign of BoldUP from the client's brief of 2026-11-30 (the official logo mark and two HTML prototypes, one for athletes and one for coaches). Full description (in French): [docs/NOIR_VOLT.md](docs/NOIR_VOLT.md).

@@ -14,24 +14,23 @@ export type DisciplineFamily = {
   icon: string;
 };
 
-/** The tiles of the client's prototype, in its order, plus the disciplines it left without a tile. */
+/** The five main categories (feedback of 2 December 2026): the only thing shown before one is opened. */
 export const DISCIPLINE_FAMILIES: readonly DisciplineFamily[] = [
-  { key: "musculation", fr: "Musculation", en: "Strength", icon: "dumbbell" },
-  { key: "forme", fr: "Fitness", en: "Fitness", icon: "activity" },
-  { key: "cross", fr: "CrossFit", en: "CrossFit", icon: "flame" },
-  { key: "yoga", fr: "Yoga & Pilates", en: "Yoga & Pilates", icon: "flower" },
-  { key: "danse", fr: "Danse", en: "Dance", icon: "music" },
+  { key: "force", fr: "Forme & Force", en: "Fitness & Strength", icon: "dumbbell" },
+  { key: "mouvement", fr: "Mouvement", en: "Movement", icon: "flower" },
   { key: "combat", fr: "Sports de contact", en: "Combat sports", icon: "boxing" },
-  { key: "eau", fr: "Natation", en: "Swimming", icon: "waves" },
-  { key: "running", fr: "Running", en: "Running", icon: "footprints" },
   { key: "balle", fr: "Sports de balle", en: "Ball sports", icon: "volleyball" },
   { key: "autres", fr: "Autres disciplines", en: "Other disciplines", icon: "shapes" },
 ];
 
+/** Keys used before the five categories: links shared back then still open the right one. */
+const OLD_KEYS: Record<string, string> = { musculation: "force", forme: "force", cross: "force", yoga: "mouvement", danse: "mouvement", eau: "autres", running: "autres" };
+
 type SportLike = { slug: string; group_key?: string | null };
 
 export function findFamily(key: string | null | undefined): DisciplineFamily | null {
-  return DISCIPLINE_FAMILIES.find((family) => family.key === key) ?? null;
+  const wanted = key ? (OLD_KEYS[key] ?? key) : null;
+  return DISCIPLINE_FAMILIES.find((family) => family.key === wanted) ?? null;
 }
 
 /** Label of a family in the reader's language. */

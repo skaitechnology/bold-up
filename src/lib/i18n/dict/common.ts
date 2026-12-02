@@ -1,3 +1,4 @@
+import { formatDayLong, formatTime } from "@/lib/format";
 import { dict } from "../define";
 
 export const common = dict(
@@ -180,6 +181,9 @@ export const common = dict(
       booking_accepted: (by: string) => `${by} a confirmé votre séance.`,
       booking_declined: (by: string) => `${by} ne peut pas assurer cette séance.`,
       booking_cancelled: (by: string) => `${by} a annulé une séance.`,
+      booking_moved: (by: string, service: string, startsAt: string) => (startsAt ? `${by} a déplacé votre séance (${service}) au ${formatDayLong(startsAt, "fr")} à ${formatTime(startsAt, "fr")}.` : `${by} a déplacé votre séance.`),
+      booking_reminder: (by: string, service: string, startsAt: string) => (startsAt ? `Rappel : ${service} avec ${by}, ${formatDayLong(startsAt, "fr")} à ${formatTime(startsAt, "fr")}.` : `Rappel de ${by} pour votre séance.`),
+      review_reported: "Un avis a été signalé.",
       message_received: (from: string) => `Nouveau message de ${from}.`,
       document_approved: (doc: string) => `Votre document « ${doc} » a été validé.`,
       document_rejected: (doc: string) => `Votre document « ${doc} » a été refusé.`,
@@ -429,6 +433,9 @@ export const common = dict(
       booking_accepted: (by: string) => `${by} confirmed your session.`,
       booking_declined: (by: string) => `${by} can't take this session.`,
       booking_cancelled: (by: string) => `${by} cancelled a session.`,
+      booking_moved: (by: string, service: string, startsAt: string) => (startsAt ? `${by} moved your session (${service}) to ${formatDayLong(startsAt, "en")} at ${formatTime(startsAt, "en")}.` : `${by} moved your session.`),
+      booking_reminder: (by: string, service: string, startsAt: string) => (startsAt ? `Reminder: ${service} with ${by}, ${formatDayLong(startsAt, "en")} at ${formatTime(startsAt, "en")}.` : `Reminder from ${by} about your session.`),
+      review_reported: "A review was reported.",
       message_received: (from: string) => `New message from ${from}.`,
       document_approved: (doc: string) => `Your document "${doc}" was approved.`,
       document_rejected: (doc: string) => `Your document "${doc}" was rejected.`,

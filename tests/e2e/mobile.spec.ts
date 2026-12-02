@@ -9,19 +9,17 @@ test("home, search and coach profile work on a phone", async ({ page }) => {
   await expectNoHorizontalOverflow(page);
   await expect(page.getByRole("navigation", { name: "Menu" }).last()).toBeVisible(); // bottom tab bar
 
-  // search: the map with a bottom sheet of results, switchable to a list
-  await page.goto("/coachs?sport=boxe");
-  await expect(page.getByTestId("map")).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
+  // the magnifier in the middle of the bar, then the results, two per line or one
+  await page.getByRole("link", { name: "Rechercher" }).last().click();
+  await page.waitForURL(/\/recherche/);
+  await page.goto("/recherche?type=coachs&sport=boxe");
   await expectNoHorizontalOverflow(page);
-  await expect(page.locator('[data-testid="coach-card"]:visible').first()).toBeVisible();
-  await page.getByTestId("view-toggle").click();
-  await expect(page.getByTestId("result-count")).toBeVisible();
-  await expect(page.locator('[data-testid="coach-card"]:visible').filter({ hasText: "Alexandre Moreau" })).toBeVisible();
-  await page.getByTestId("view-toggle").click();
-
-  // a pin opens the matching card in the sheet
-  await page.locator('.bu-pin[data-kind="coach"]').first().click();
-  await expect(page.locator('.bu-pin[data-kind="coach"][data-active="true"]')).toHaveCount(1);
+  const cards = page.locator('[data-testid="coach-card"]:visible');
+  const [first, second] = [await cards.nth(0).boundingBox(), await cards.nth(1).boundingBox()];
+  expect(Math.abs(first!.y - second!.y)).toBeLessThan(4);
+  await page.getByTestId("view-list").click();
+  await expect(cards.filter({ hasText: "Alexandre Moreau" })).toBeVisible();
+  await expectNoHorizontalOverflow(page);
 
   // coach profile: sticky booking bar opens the booking sheet
   await page.goto("/coach/alexandre-moreau");
@@ -39,7 +37,7 @@ test("the coach area works on a phone", async ({ page }) => {
   await signIn(page, "alexandre@boldup.test", demoPassword("coach"));
   await expect(page.getByTestId("pro-greeting")).toContainText("Alexandre");
   await expectNoHorizontalOverflow(page);
-  for (const path of ["/pro/demandes", "/pro/agenda", "/pro/agenda?vue=disponibilites", "/pro/profil", "/pro/documents", "/pro/messages"]) {
+  for (const path of ["/pro/demandes", "/pro/notifications", "/pro/agenda", "/pro/agenda?vue=disponibilites", "/pro/clients", "/pro/profil", "/pro/revenus", "/pro/suivi", "/pro/documents", "/pro/messages"]) {
     await page.goto(path);
     await expect(page.locator("h1").first()).toBeVisible();
     await expectNoHorizontalOverflow(page);

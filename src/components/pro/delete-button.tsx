@@ -60,7 +60,7 @@ export function DeleteButton({
       }}
       className={clsx(
         "press inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full text-[13px] font-semibold disabled:opacity-40",
-        armed ? "bg-danger px-3.5 text-white" : "w-10 text-muted hover:bg-danger-soft hover:text-danger",
+        armed ? "bg-danger px-3.5 text-paper" : "w-10 text-muted hover:bg-danger-soft hover:text-danger",
       )}
     >
       <Trash2 size={17} aria-hidden />

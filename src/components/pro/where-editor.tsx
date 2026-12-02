@@ -7,7 +7,7 @@ import { Chip } from "@/components/ui/chip";
 import { Input } from "@/components/ui/field";
 import { COACH_PLACE_FORMATS, TRAVEL_MODES, TRAVEL_RADII_KM, departmentName, type CoachFieldKey, type CoachPlaceFormat, type TravelMode } from "@/lib/domain";
 import { useI18n } from "@/lib/i18n/client";
-import { FieldGroup, MissingMark } from "./controls";
+import { FieldGroup, MissingMark, RequirementTags } from "./controls";
 import { IdfMap } from "./idf-map";
 import type { FieldFlags, WhereValue } from "./profile-draft";
 
@@ -27,6 +27,7 @@ export function WhereEditor({
   onFlags,
   missing = [],
   cityInputId = "coach-city",
+  showRequirement,
 }: {
   value: WhereValue;
   onChange: (patch: Partial<WhereValue>) => void;
@@ -35,6 +36,8 @@ export function WhereEditor({
   /** Required fields still empty (onboarding): `city`, `formats`, `departments`. */
   missing?: readonly string[];
   cityInputId?: string;
+  /** Onboarding: says in words which fields are required. */
+  showRequirement?: boolean;
 }) {
   const { t, locale } = useI18n();
   const w = t.pro.where;
@@ -43,6 +46,9 @@ export function WhereEditor({
   const skipped = (key: CoachFieldKey) => flags.skipped.includes(key);
   const hide = (key: CoachFieldKey) => () => onFlags({ ...flags, hidden: toggleIn(flags.hidden, key) });
   const skip = (key: CoachFieldKey) => () => onFlags({ ...flags, skipped: toggleIn(flags.skipped, key) });
+
+  const required = showRequirement ? (["required"] as const) : undefined;
+  const optional = showRequirement ? (["optional"] as const) : undefined;
 
   const toggleFormat = (key: CoachPlaceFormat) =>
     onChange({ formats: value.formats.includes(key) ? value.formats.filter((item) => item !== key) : COACH_PLACE_FORMATS.map((format) => format.key).filter((item) => item === key || value.formats.includes(item)) });
@@ -81,6 +87,7 @@ export function WhereEditor({
           {w.city}
           {missing.includes("city") ? <MissingMark /> : null}
         </label>
+        {required ? <RequirementTags kinds={required} className="mt-0.5 flex" /> : null}
         <p className="mt-0.5 max-w-xl text-[13px] leading-snug text-muted">{w.cityHint}</p>
         <CityCombobox
           value={value.place}
@@ -91,7 +98,7 @@ export function WhereEditor({
         />
       </div>
 
-      <FieldGroup id="field-formats" label={w.formats} hint={w.formatsHint} missing={missing.includes("formats")} hidden={hidden("formats")} onHide={hide("formats")}>
+      <FieldGroup id="field-formats" requirement={required} label={w.formats} hint={w.formatsHint} missing={missing.includes("formats")} hidden={hidden("formats")} onHide={hide("formats")}>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
           {COACH_PLACE_FORMATS.map((format) => {
             const Icon = FORMAT_ICONS[format.key];
@@ -106,7 +113,7 @@ export function WhereEditor({
         </div>
       </FieldGroup>
 
-      <FieldGroup id="field-travel" label={w.travel} hidden={hidden("travel_modes")} onHide={hide("travel_modes")} skipped={skipped("travel_modes")} onSkip={skip("travel_modes")}>
+      <FieldGroup id="field-travel" requirement={optional} label={w.travel} hidden={hidden("travel_modes")} onHide={hide("travel_modes")} skipped={skipped("travel_modes")} onSkip={skip("travel_modes")}>
         <div className="flex flex-wrap gap-2">
           {TRAVEL_MODES.map((mode) => {
             const Icon = TRAVEL_ICONS[mode.key];
@@ -121,11 +128,11 @@ export function WhereEditor({
         </div>
       </FieldGroup>
 
-      <FieldGroup id="field-departments" label={w.departments} hint={w.departmentsHint} missing={missing.includes("departments")} hidden={hidden("departments")} onHide={hide("departments")}>
+      <FieldGroup id="field-departments" requirement={required} label={w.departments} hint={w.departmentsHint} missing={missing.includes("departments")} hidden={hidden("departments")} onHide={hide("departments")}>
         <IdfMap value={value.departments} onChange={(departments) => onChange({ departments })} invalid={missing.includes("departments")} />
       </FieldGroup>
 
-      <FieldGroup id="field-radius" label={w.radius} hidden={hidden("radius")} onHide={hide("radius")}>
+      <FieldGroup id="field-radius" requirement={optional} label={w.radius} hidden={hidden("radius")} onHide={hide("radius")}>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={w.radius}>
           {radii.map((km) => (
             <Chip key={km} active={value.radius === km} onClick={() => onChange({ radius: km })} role="radio" aria-checked={value.radius === km} data-testid={`radius-${km}`}>
@@ -135,7 +142,7 @@ export function WhereEditor({
         </div>
       </FieldGroup>
 
-      <FieldGroup id="field-school" label={w.school} hidden={hidden("school")} onHide={hide("school")} skipped={skipped("school")} onSkip={skip("school")}>
+      <FieldGroup id="field-school" requirement={optional} label={w.school} hidden={hidden("school")} onHide={hide("school")} skipped={skipped("school")} onSkip={skip("school")}>
         <Input
           maxLength={120}
           value={value.school}

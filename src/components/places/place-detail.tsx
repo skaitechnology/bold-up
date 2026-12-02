@@ -76,14 +76,14 @@ export function PlaceHero({
 }) {
   const partner = isPartner(place);
   return (
-    <header className={clsx("relative isolate overflow-hidden border-b border-line", !photo && "bg-night")} data-testid="place-hero" data-partner={partner ? "true" : undefined}>
+    <header className={clsx("relative isolate overflow-hidden border-b border-line", !photo && "bg-night")} data-theme={photo ? "dark" : undefined} data-testid="place-hero" data-partner={partner ? "true" : undefined}>
       {photo ? (
         <>
           <img src={photo} alt="" className="absolute inset-0 -z-20 h-full w-full object-cover brightness-[0.55] grayscale" />
           <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-t from-black via-black/70 to-black/30" />
         </>
       ) : (
-        <span aria-hidden className="absolute -bottom-20 right-[-50px] -z-10 text-white/[0.05] md:right-[5%]">
+        <span aria-hidden className="absolute -bottom-20 right-[-50px] -z-10 text-ink/[0.05] md:right-[5%]">
           <PlaceIcon category={place.category} size={400} />
         </span>
       )}
@@ -118,7 +118,7 @@ export function PlaceHero({
 /** Small hairline pill for the hero ("Gratuit", "24 h/24"…). `solid` is the one white pill of the row. */
 export function HeroBadge({ children, solid }: { children: ReactNode; solid?: boolean }) {
   return (
-    <span className={clsx("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-bold", solid ? "bg-white text-black" : "text-ink2 ring-1 ring-inset ring-line2")}>
+    <span className={clsx("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-bold", solid ? "bg-ink text-paper" : "text-ink2 ring-1 ring-inset ring-line2")}>
       {children}
     </span>
   );

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CalendarCheck, History, Inbox, Lock } from "lucide-react";
 import { BookingCard } from "@/components/booking/booking-card";
 import { SegmentedControl } from "@/components/ui/segmented";
-import { requireCoach } from "@/lib/auth/session";
+import { requireActiveCoach } from "@/lib/auth/session";
 import { listBookings } from "@/lib/data/bookings";
 import { getOwnCoach } from "@/lib/data/pro";
 import { getI18n } from "@/lib/i18n/server";
@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function ProRequestsPage({ searchParams }: { searchParams: Promise<{ vue?: string }> }) {
-  const user = await requireCoach("/pro/demandes");
+  const user = await requireActiveCoach("/pro/demandes");
   const [params, { t }, coach, bookings] = await Promise.all([searchParams, getI18n(), getOwnCoach(user.id), listBookings("coach", user.id)]);
   const r = t.pro.requests;
   const now = new Date();
@@ -49,8 +49,8 @@ export default async function ProRequestsPage({ searchParams }: { searchParams: 
         value={view}
         options={[
           { value: "pending", href: "/pro/demandes", testId: "tab-pending", label: <>{r.tabPending}{count(pending.length)}</> },
-          { value: "confirmed", href: "/pro/demandes?vue=confirmees", testId: "tab-confirmed", label: <>{r.tabConfirmed}{count(confirmed.length)}</> },
-          { value: "history", href: "/pro/demandes?vue=historique", testId: "tab-history", label: <>{r.tabHistory}{count(history.length)}</> },
+          { value: "confirmed", href: "/pro/demandes?vue=confirmees", testId: "tab-confirmed", label: r.tabConfirmed },
+          { value: "history", href: "/pro/demandes?vue=historique", testId: "tab-history", label: r.tabHistory },
         ]}
       />
 

@@ -153,6 +153,27 @@ export function EventCardView({
   );
 }
 
+/** An event in two columns: the date, the name, where and how far. Reads well at half a phone's width. */
+export function EventTile({ event, t, locale }: { event: EventItem; t: Dictionary; locale: Locale }) {
+  return (
+    <Link href={`/evenement/${event.slug}`} data-testid="event-card" className="press group flex h-full flex-col rounded-[22px] border border-line bg-paper p-4 transition-colors hover:border-line2 md:p-6">
+      <span className="flex items-start justify-between gap-2">
+        <DateTile dateKey={event.startsOn} locale={locale} />
+        {event.isDemo ? <DemoBadge label={t.common.demo} /> : null}
+      </span>
+      <span className="display mt-4 line-clamp-3 text-[17px] leading-[1.12] text-ink md:text-[22px]">{event.name}</span>
+      <span className="mt-2 flex items-center gap-1.5 text-[12.5px] text-muted">
+        <EventIcon kind={event.kind} size={13} className="shrink-0" />
+        <span className="truncate">{t.events.kinds[event.kind]}</span>
+      </span>
+      <span className="mt-auto flex items-center gap-1.5 pt-3 text-[12.5px] text-muted">
+        <MapPin size={13} aria-hidden className="shrink-0" />
+        <span className="truncate">{[event.city, event.distanceKm != null ? formatDistance(event.distanceKm, locale) : null].filter(Boolean).join(" · ")}</span>
+      </span>
+    </Link>
+  );
+}
+
 /**
  * One event as a line of the agenda: the date tile, what and where, then the countdown and
  * the price. Lines are separated by hairlines (put them in a `divide-y divide-line` list).

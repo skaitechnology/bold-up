@@ -1,13 +1,15 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
+import type { Theme } from "@/lib/theme";
 
 /**
- * BoldUP's own look for the base map: black land, deeper black water, grey roads, parks
- * with the faintest hint of volt. The map steps back so that the pins (volt for people
- * and partners, grey for the rest) carry the colour. Applied at runtime on top of an OpenMapTiles style
- * (OpenFreeMap "liberty" by default), by source layer, so it survives style updates.
+ * BoldUP's own look for the base map, in both themes. Dark: black land, deeper black water,
+ * grey roads, parks with the faintest hint of volt. Light: pale grey land, white roads, soft
+ * grey water. Either way the map steps back so that the pins carry the colour. Applied at
+ * runtime on top of an OpenMapTiles style (OpenFreeMap "liberty" by default), by source
+ * layer, so it survives style updates.
  * Colours here are map paint, read by WebGL: they cannot be CSS variables.
  */
-const C = {
+const DARK = {
   land: "#101010",
   residential: "#131313",
   water: "#050505",
@@ -16,12 +18,13 @@ const C = {
   wood: "#141a0c",
   grass: "#12160d",
   sand: "#161616",
+  ice: "#ffffff",
   pitch: "#1a2210",
   school: "#151515",
   hospital: "#151515",
   building: "#1a1a1a",
   buildingEdge: "#232323",
-  building3d: "#242424",
+  building3d: "#2c2c2b",
   road: "#2b2b2b",
   roadCasing: "#0a0a0a",
   major: "#404040",
@@ -32,11 +35,49 @@ const C = {
   label: "#d9d9d6",
   labelMinor: "#8a8a85",
   halo: "#000000",
+};
+type Palette = typeof DARK;
+
+const LIGHT: Palette = {
+  land: "#f1f1ee",
+  residential: "#edede9",
+  water: "#d3d6d4",
+  waterLabel: "#73736e",
+  park: "#e2ead0",
+  wood: "#dde6c9",
+  grass: "#e8eddb",
+  sand: "#ecebe4",
+  ice: "#ffffff",
+  pitch: "#d8e4ba",
+  school: "#eaeae5",
+  hospital: "#eaeae5",
+  building: "#e3e3de",
+  buildingEdge: "#d6d6d0",
+  building3d: "#dcdcd6",
+  road: "#ffffff",
+  roadCasing: "#dededa",
+  major: "#ffffff",
+  majorCasing: "#cfcfc9",
+  path: "#e0e0db",
+  rail: "#d0d0ca",
+  boundary: "#bdbdb7",
+  label: "#262624",
+  labelMinor: "#73736e",
+  halo: "#ffffff",
+};
+
+/** Paint of what BoldUP draws in the map itself: a coach's area, a town's outline, the chosen place. */
+const OVERLAY = {
+  dark: { area: "#c2f53f", outline: "#c2f53f", glow: "#c2f53f", mask: "#000000", maskOpacity: 0.62, focus: "#c2f53f" },
+  light: { area: "#7fae0c", outline: "#5f8700", glow: "#c2f53f", mask: "#ffffff", maskOpacity: 0.68, focus: "#b4ea2c" },
 } as const;
+export const mapOverlay = (theme: Theme) => OVERLAY[theme];
 
 type AnyLayer = { id: string; type: string; "source-layer"?: string; paint?: Record<string, unknown> };
 
-export function applyMapTheme(map: MapLibreMap) {
+/** Repaints every layer of the base map. Can be called again at any time (a change of theme). */
+export function applyMapTheme(map: MapLibreMap, theme: Theme) {
+  const C = theme === "light" ? LIGHT : DARK;
   const layers = (map.getStyle()?.layers ?? []) as AnyLayer[];
   const paint = (id: string, property: string, value: unknown) => {
     try {
@@ -67,7 +108,7 @@ export function applyMapTheme(map: MapLibreMap) {
     else if (type === "fill") {
       if (source === "water") fill(id, C.water);
       else if (source === "park") fill(id, C.park, 0.85);
-      else if (source === "landcover") fill(id, /wood|forest/.test(id) ? C.wood : /sand/.test(id) ? C.sand : /ice/.test(id) ? "#ffffff" : C.grass, 0.9);
+      else if (source === "landcover") fill(id, /wood|forest/.test(id) ? C.wood : /sand/.test(id) ? C.sand : /ice/.test(id) ? C.ice : C.grass, 0.9);
       else if (source === "landuse")
         fill(id, /pitch|track/.test(id) ? C.pitch : /school/.test(id) ? C.school : /hospital/.test(id) ? C.hospital : /cemetery/.test(id) ? C.grass : C.residential, 0.9);
       else if (source === "building") {
@@ -92,11 +133,13 @@ export function applyMapTheme(map: MapLibreMap) {
       }
     } else if (type === "symbol") {
       // our own pins are the points of interest: the base map's icons would compete with them
-      if (source === "poi" && !/transit/.test(id)) hide(id);
+      if ((source === "poi" && !/transit/.test(id)) || source === "aerodrome_label") hide(id);
       else if (source === "transportation" || /shield/.test(id)) hide(id);
       else {
         const water = source === "water_name" || source === "waterway";
         const transit = source === "poi";
+        // names in French (the style asks for English ones first)
+        map.setLayoutProperty(id, "text-field", ["coalesce", ["get", "name:fr"], ["get", "name"]]);
         // stations keep their name as a quiet landmark, without the coloured pictogram
         if (transit) paint(id, "icon-opacity", 0);
         const minor = transit || source === "transportation_name" || /other|village/.test(id);
@@ -108,5 +151,28 @@ export function applyMapTheme(map: MapLibreMap) {
   }
 }
 
-/** Colours of the service-area disc drawn around a coach's town. */
-export const AREA_COLOR = "#c2f53f";
+/** Names of towns and districts printed by the base map: hidden while BoldUP's own town markers are shown. */
+export function showTownLabels(map: MapLibreMap, visible: boolean) {
+  for (const layer of (map.getStyle()?.layers ?? []) as AnyLayer[]) {
+    if (layer.type !== "symbol" || layer["source-layer"] !== "place") continue;
+    try {
+      map.setLayoutProperty(layer.id, "visibility", visible ? "visible" : "none");
+    } catch {
+      // the layer is gone: nothing to show or hide
+    }
+  }
+}
+
+/** Layers holding buildings in relief. */
+export const buildingLayers = (map: MapLibreMap): string[] =>
+  ((map.getStyle()?.layers ?? []) as AnyLayer[]).filter((layer) => layer.type === "fill-extrusion" && layer["source-layer"] === "building").map((layer) => layer.id);
+
+/** Raises or flattens the buildings (in relief they only exist close up, from zoom 14). */
+export function showBuildings(map: MapLibreMap, raised: boolean) {
+  for (const layer of (map.getStyle()?.layers ?? []) as AnyLayer[]) {
+    if (layer["source-layer"] !== "building") continue;
+    if (layer.type === "fill-extrusion") map.setLayoutProperty(layer.id, "visibility", raised ? "visible" : "none");
+    // flat footprints take over when nothing is raised
+    else if (layer.type === "fill") map.setLayerZoomRange(layer.id, 13, raised ? 14 : 24);
+  }
+}

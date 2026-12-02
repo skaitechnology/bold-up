@@ -3,9 +3,9 @@ import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/env";
-import type { Database } from "@/lib/database.types";
+import { mustOnboard, type UserRole } from "./destination";
 
-export type UserRole = Database["public"]["Enums"]["user_role"];
+export { destinationFor, homeFor, safeNext, type UserRole } from "./destination";
 
 export type SessionUser = {
   id: string;
@@ -45,18 +45,6 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   };
 });
 
-export function homeFor(role: UserRole): string {
-  if (role === "coach") return "/pro";
-  if (role === "admin") return "/admin";
-  return "/";
-}
-
-/** Only same-site relative paths are accepted as a post-login destination. */
-export function safeNext(raw: string | null | undefined): string | null {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return null;
-  return raw;
-}
-
 export async function requireUser(next: string): Promise<SessionUser> {
   const user = await getSessionUser();
   if (!user) redirect(`/connexion?next=${encodeURIComponent(next)}`);
@@ -66,6 +54,24 @@ export async function requireUser(next: string): Promise<SessionUser> {
 export async function requireCoach(next = "/pro"): Promise<SessionUser> {
   const user = await requireUser(next);
   if (user.role !== "coach") redirect(user.role === "admin" ? "/admin" : "/devenir-coach");
+  return user;
+}
+
+/** The signed-in coach's verification state (cached for the request). */
+export const getCoachAccess = cache(async (userId: string) => {
+  const supabase = await createClient();
+  const { data } = await supabase.from("coach_profiles").select("verification_status, verified_at").eq("id", userId).maybeSingle();
+  return data;
+});
+
+/**
+ * Every BoldUP Pro page except the onboarding and the documents: a coach who was never
+ * verified is sent back to the onboarding. Checked page by page (a layout does not run again
+ * on client navigation); server actions stay protected by the database.
+ */
+export async function requireActiveCoach(next = "/pro"): Promise<SessionUser> {
+  const user = await requireCoach(next);
+  if (mustOnboard(await getCoachAccess(user.id))) redirect("/pro/bienvenue");
   return user;
 }
 

@@ -47,10 +47,13 @@ test("journey 1 — a coach signs up in three actions and the account persists",
   await page.locator('input[name="password"]').fill(coach.password);
   await page.getByTestId("signup-submit").click(); // action 3
 
-  await page.waitForURL("**/pro");
-  await expect(page.getByTestId("pro-greeting")).toHaveText("Bienvenue sur BoldUP, Léa.");
-  await expect(page.getByTestId("status-card")).toHaveAttribute("data-status", "draft");
-  await expect(page.getByTestId("completion-percent")).toContainText("0");
+  // a new coach starts in the onboarding, and the rest of BoldUP Pro stays closed until they are verified
+  await page.waitForURL("**/pro/bienvenue?etape=profil");
+  await expect(page.getByTestId("onboarding-status")).toHaveAttribute("data-status", "incomplete");
+  for (const path of ["/pro", "/pro/agenda", "/pro/profil", "/pro/clients", "/pro/bienvenue?etape=documents"]) {
+    await page.goto(path);
+    await expect(page, `${path} is closed before verification`).toHaveURL(/\/pro\/bienvenue\?etape=profil$/);
+  }
 
   // the role was assigned by the database, not by the browser
   const db = serviceClient();
@@ -65,67 +68,54 @@ test("journey 1 — a coach signs up in three actions and the account persists",
   await page.goto("/pro");
   await expect(page).toHaveURL(/\/connexion/);
   await signIn(page, coach.email, coach.password);
-  await expect(page).toHaveURL(/\/pro$/);
+  await expect(page).toHaveURL(/\/pro\/bienvenue/);
 });
 
-test("journey 2 — the coach completes the profile step by step and it persists", async ({ page }) => {
+test("journey 2 — the coach fills in the first step, reloads, and nothing is lost", async ({ page }) => {
   await signIn(page, coach.email, coach.password);
-  await page.goto("/pro/profil");
+  await page.waitForURL("**/pro/bienvenue?etape=profil");
+  const saved = page.getByTestId("onboarding-save-state");
 
-  // identity
-  const identity = page.getByTestId("identity-form");
-  await identity.locator('input[name="headline"]').fill(coach.headline);
-  await identity.locator('textarea[name="bio"]').fill("Séances de boxe individuelles pour débutants et confirmés, avec un vrai suivi technique et physique.");
-  await page.getByTestId("identity-save").click();
-  await toast(page, "Modifications enregistrées");
+  // a reload in the middle of typing keeps what was typed
+  await page.getByTestId("onboarding-bio").fill("Séances de boxe individuelles pour débutants et confirmés, avec un vrai suivi technique et physique.");
+  await page.reload();
+  await expect(page.getByTestId("onboarding-bio")).toHaveValue(/Séances de boxe individuelles/);
 
+  // an incomplete profile cannot go further
+  await page.getByTestId("onboarding-continue").click();
+  await expect(page.getByTestId("field-missing").first()).toBeVisible();
+  await expect(page).toHaveURL(/etape=profil$/);
+
+  await page.getByTestId("onboarding-headline").fill(coach.headline);
+  await page.getByTestId("onboarding-birth-date").fill("1992-05-06");
+  await page.getByTestId("onboarding-phone").fill("06 12 34 56 78");
+  await page.getByTestId("onboarding-address").fill("1 rue de Test");
+  await page.getByTestId("onboarding-postal-code").fill("94000");
+  await page.getByTestId("onboarding-address-city").fill("Créteil");
+  await page.getByTestId("onboarding-sport-boxe").click();
+  await page.getByTestId("onboarding-years").fill("7");
+  await page.getByTestId("onboarding-diploma").fill("BPJEPS Boxe");
+  // location: a town, never an address
+  await page.locator("#onboarding-city").fill("Créteil");
+  await page.getByRole("option", { name: /Créteil/ }).first().click();
+  await page.getByTestId("format-gym").click();
+  await page.getByTestId("dept-94").click();
+  await page.getByTestId("onboarding-hours-mornings").click();
+  await page.getByTestId("onboarding-hours-weekend").click();
+  await page.getByTestId("onboarding-price-session").fill("50");
   // photo: uploaded from the browser to the coach's own storage folder
   await page.getByTestId("photo-input").setInputFiles(photoPath);
   await expect(page.getByTestId("photo-preview")).toHaveAttribute("data-has-photo", "true", { timeout: 20_000 });
+  await expect(saved).toHaveAttribute("data-state", "saved", { timeout: 15_000 });
+  await expect.poll(async () => (await serviceClient().from("coach_services").select("price_cents").eq("coach_id", state.coachId)).data?.map((row) => row.price_cents)).toEqual([5000]);
 
-  // coaching
-  const coaching = page.getByTestId("coaching-form");
-  await coaching.locator('[data-sport="boxe"]').click();
-  await coaching.getByText("Débutant", { exact: true }).click();
-  await coaching.getByText("Séance individuelle", { exact: true }).click();
-  await page.getByTestId("coaching-save").click();
-  await expect(coaching.locator('input[name="sports"]:checked')).toHaveCount(1);
-
-  // a service with its price
-  await page.getByTestId("service-add").first().click();
-  await page.locator('input[name="name"]').fill("Boxe individuelle");
-  await page.locator('input[name="price"]').fill("50");
-  await page.getByTestId("service-save").click();
-  await expect(page.getByTestId("service-row")).toHaveCount(1);
-  await expect(page.getByTestId("service-price")).toHaveText("50 €");
-
-  // location: a town, never an address
-  await page.locator("#coach-city").fill("Créteil");
-  await page.getByRole("option", { name: /Créteil/ }).first().click();
-  const location = page.getByTestId("location-form");
-  await location.getByText("En salle", { exact: true }).click();
-  await page.getByTestId("location-save").click();
-  await expect.poll(async () => (await serviceClient().from("coach_profiles").select("city").eq("id", state.coachId).single()).data?.city).toBe("Créteil");
-
-  // a stated qualification
-  await page.getByTestId("qualification-form").locator('input[name="title"]').fill("BPJEPS Boxe");
-  await page.getByTestId("qualification-add").click();
-  await expect(page.getByTestId("qualification-row")).toHaveCount(1);
-  await expect(page.getByTestId("qualification-row")).toContainText("Déclarée");
-
-  // weekly availability
-  await page.goto("/pro/agenda?vue=disponibilites");
-  const addRange = page.getByTestId("add-range");
-  for (let day = 0; day < 7; day++) await addRange.nth(day).click();
-  await page.getByTestId("availability-save").click();
-  await toast(page, "Horaires enregistrés.");
-
-  // refresh: everything is still there, and progress is computed from real data (8 of 9 steps)
-  await page.goto("/pro/profil");
-  await expect(page.getByTestId("identity-form").locator('input[name="headline"]')).toHaveValue(coach.headline);
-  await page.goto("/pro");
-  await expect(page.getByTestId("completion-percent")).toContainText("89");
-  await expect(page.locator('[data-testid="checklist"] [data-step="documents"]')).toHaveAttribute("data-done", "false");
+  // refresh: everything is still there
+  await page.reload();
+  await expect(page.getByTestId("onboarding-headline")).toHaveValue(coach.headline);
+  await expect(page.getByTestId("onboarding-years")).toHaveValue("7");
+  await page.getByTestId("onboarding-continue").click();
+  await page.waitForURL("**/pro/bienvenue?etape=documents");
+  await expect(page.getByTestId("onboarding-status")).toHaveAttribute("data-status", "documents");
 
   const db = serviceClient();
   const { data: row } = await db.from("coach_profiles").select("slug, headline, photo_path, lat, lng").eq("id", state.coachId).single();
@@ -135,6 +125,8 @@ test("journey 2 — the coach completes the profile step by step and it persists
   state.slug = row!.slug;
   const { count } = await db.from("availability_rules").select("id", { count: "exact", head: true }).eq("coach_id", state.coachId);
   expect(count).toBe(7);
+  const { data: qualifications } = await db.from("coach_qualifications").select("title, status").eq("coach_id", state.coachId);
+  expect(qualifications).toEqual([{ title: "BPJEPS Boxe", status: "declared" }]);
 
   // not public yet: a draft never appears in the marketplace
   const { data: visible } = await anonClient().from("coach_profiles").select("id").eq("id", state.coachId);
@@ -188,8 +180,7 @@ test("journey 3 — documents are stored privately, pre-checked, and reach the r
   await page.getByTestId("submit-profile").click();
   await toast(page, "Profil soumis");
   await page.goto("/pro");
-  await expect(page.getByTestId("status-card")).toHaveAttribute("data-status", "awaiting_review");
-  await expect(page.getByTestId("status-text")).toContainText("Notre équipe vérifie vos justificatifs");
+  await expect(page.getByTestId("onboarding-status")).toHaveAttribute("data-status", "pending");
 
   const { data: row } = await db.from("coach_profiles").select("verification_status, is_published").eq("id", state.coachId).single();
   expect(row).toMatchObject({ verification_status: "awaiting_review", is_published: false });
@@ -240,8 +231,10 @@ test("journey 4 — the administrator reviews the documents and approves the coa
   expect(internal?.[0]?.note).toContain("registre public");
 });
 
-test("journey 4b — the coach sees the decision on their dashboard", async ({ page }) => {
+test("journey 4b — the coach sees the decision, and BoldUP Pro opens", async ({ page }) => {
   await signIn(page, coach.email, coach.password);
+  await expect(page.getByTestId("pro-greeting")).toContainText("Léa");
+  await page.goto("/pro/profil");
   await expect(page.getByTestId("status-card")).toHaveAttribute("data-status", "approved");
   await expect(page.getByTestId("status-card")).toContainText("Votre profil est publié.");
   await expect(page.getByTestId("public-url")).toContainText(`/coach/${state.slug}`);
@@ -251,13 +244,18 @@ test("journey 4b — the coach sees the decision on their dashboard", async ({ p
 
 test("journey 5 — a visitor finds boxing coaches near Créteil on the list and the map", async ({ page }) => {
   await page.goto("/");
-  await expect(page.locator("h1")).toHaveText("Trouver mon COACH");
-  // the magnifier opens the search in place: disciplines with their icons, then the filters
-  await page.getByTestId("home-search-open").click();
-  await expect(page.getByTestId("home-finder")).toBeVisible();
-  await page.getByTestId("home-sport-boxe").click();
+  await expect(page.locator("h1")).toContainText("Où es-tu");
+  // a town typed in the one field leads to the coaches around it
+  await page.getByTestId("home-search-input").fill("Créteil");
   await page.getByTestId("home-search").click();
-  await page.waitForURL(/\/coachs\?sport=boxe/);
+  await page.waitForURL(/\/recherche\?.*type=coachs/);
+  // categories first, disciplines once one is opened
+  await page.getByTestId("filters-open").click();
+  await expect(page.getByTestId("sport-boxe")).toBeHidden();
+  await page.getByTestId("category-combat").click();
+  await page.getByTestId("sport-boxe").click();
+  await page.getByTestId("filters-apply").click();
+  await expect(page).toHaveURL(/sport=boxe/);
 
   // every result is a boxing coach; the newly approved one is among them
   const cards = page.locator('[data-testid="coach-card"]:visible');
@@ -266,22 +264,20 @@ test("journey 5 — a visitor finds boxing coaches near Créteil on the list and
   await expect(cards.filter({ hasText: "Sarah Lemoine" })).toHaveCount(0); // yoga: filtered out
   await expect(page.getByTestId("result-count")).toContainText("3 coachs");
 
-  // a real map: one pin per coach in the results, at their coordinates
-  await expect(page.getByTestId("map")).toHaveAttribute("data-ready", "true", { timeout: 30_000 });
-  await expect(page.locator('.bu-pin[data-kind="coach"]')).toHaveCount(3);
-  // gyms are there too, on their own or grouped in a bubble when they would overlap
-  expect(await page.locator('.bu-pin[data-kind="venue"], .bu-cluster').count()).toBeGreaterThan(3);
-
-  // distance filter uses real coordinates: 2 km around Créteil keeps the two Créteil coaches
-  const radius = page.locator('[data-testid="filter-radius"]:visible');
-  await radius.selectOption("2");
+  // distance uses real coordinates
+  await page.getByTestId("filters-open").click();
+  await page.getByTestId("filter-radius-2").click();
+  await page.getByTestId("filters-apply").click();
   await expect(page.getByTestId("result-count")).toContainText("2 coachs");
-  await expect(page.locator('.bu-pin[data-kind="coach"]')).toHaveCount(2);
-  await radius.selectOption("");
 
-  // selecting a pin shows a preview that leads to the right profile
-  await page.locator('.bu-pin[data-kind="coach"]', { hasText: "50 €" }).first().click();
-  await expect(page.getByTestId("map-preview")).toBeVisible();
+  // by name, without accents or capitals
+  await page.goto("/recherche");
+  await page.getByTestId("search-input").fill("moreau alex");
+  await expect(cards).toHaveCount(1);
+  await page.getByTestId("search-input").fill("boxing club");
+  await expect(page.getByTestId("place-result").filter({ hasText: "Boxing Club du Lac" })).toHaveCount(1);
+  await page.getByTestId("search-input").fill("");
+  await page.goto(`/recherche?type=coachs&q=${encodeURIComponent(coach.name)}`);
 
   await cards.filter({ hasText: coach.name }).click();
   await page.waitForURL(`**/coach/${state.slug}`);
@@ -323,7 +319,7 @@ test("journey 6 — a new customer requests a session on a free slot", async ({ 
   expect(profile?.role).toBe("customer");
   const { data: bookings } = await db.from("bookings").select("status, starts_at, service_id, service_name, price_cents, message").eq("customer_id", profile!.id);
   expect(bookings).toHaveLength(1);
-  expect(bookings![0]).toMatchObject({ status: "requested", service_name: "Boxe individuelle", price_cents: 5000, message: "Bonjour, je débute la boxe." });
+  expect(bookings![0]).toMatchObject({ status: "requested", service_name: "Séance individuelle", price_cents: 5000, message: "Bonjour, je débute la boxe." });
   state.bookingStartsAt = bookings![0]!.starts_at;
   state.serviceId = bookings![0]!.service_id!;
 
@@ -365,6 +361,37 @@ test("journey 7 — the coach accepts; both sides see it and the slot is gone", 
   const camille = await userClient("camille@boldup.test", demoPassword("customer"));
   const second = await camille.rpc("request_booking", { p_service_id: state.serviceId, p_starts_at: state.bookingStartsAt });
   expect(second.error?.message).toContain("slot_unavailable");
+});
+
+test("journey 7b — the coach sends a reminder and moves the session", async ({ page }) => {
+  await signIn(page, coach.email, coach.password);
+  const db = serviceClient();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(new Date(state.bookingStartsAt));
+  await page.goto(`/pro/agenda?cal=jour&date=${day}`);
+  await page.getByTestId("agenda-session").filter({ hasText: customer.name }).first().click();
+  await page.getByTestId("send-reminder").click();
+  await expect(page.getByTestId("reminder-text")).toHaveValue(/^Bonjour Nina, petit rappel : votre séance avec Léa est prévue /);
+  await page.getByTestId("reminder-send").click();
+  await expect(page.getByTestId("reminder-sent")).toBeVisible();
+  const { data: reminders } = await db.from("booking_reminders").select("kind, status").eq("coach_id", state.coachId);
+  expect(reminders).toEqual([{ kind: "manual", status: "sent" }]);
+
+  await page.getByTestId("reminder-sent").getByRole("button").click();
+  await page.getByTestId("booking-move").click();
+  await page.getByTestId("slot").first().click();
+  await page.getByTestId("move-confirm").click();
+  await toast(page, "Séance déplacée.");
+  const { data: moved } = await db.from("bookings").select("starts_at, status").eq("coach_id", state.coachId).single();
+  expect(moved?.status).toBe("accepted");
+  expect(moved?.starts_at).not.toBe(state.bookingStartsAt);
+  state.bookingStartsAt = moved!.starts_at;
+
+  // the client reads both
+  await signOut(page);
+  await signIn(page, customer.email, customer.password);
+  await page.goto("/notifications");
+  await expect(page.getByTestId("notification").filter({ hasText: "Bonjour Nina, petit rappel" })).toBeVisible();
+  await expect(page.getByTestId("notification").filter({ hasText: "a déplacé votre séance" })).toBeVisible();
 });
 
 test("journey 8 — coach and customer exchange messages that persist", async ({ page }) => {
@@ -498,15 +525,18 @@ test("journey 11 — permissions are enforced by the server and the database", a
 test("the interface is available in French and in English", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-  await page.getByRole("banner").getByRole("button", { name: "en", exact: true }).click();
+  await page.locator("footer").getByRole("button", { name: "en", exact: true }).click();
   // by role: while the page swaps languages, the outgoing title is briefly still in the document, hidden
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Find my COACH");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Where are you?");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.goto(`/coach/${state.slug}`);
   await expect(page.getByText("Profile verified by BoldUP")).toBeVisible();
   await expect(page.getByTestId("booking-panel").first()).toContainText("Request a session");
   await page.goto("/connexion");
   await expect(page.locator("h1")).toHaveText("Good to see you again");
-  await page.getByRole("button", { name: "fr", exact: true }).click();
+  await page.goto("/");
+  await page.locator("footer").getByRole("button", { name: "fr", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Où es-tu");
+  await page.goto("/connexion");
   await expect(page.locator("h1")).toHaveText("Content de vous revoir");
 });

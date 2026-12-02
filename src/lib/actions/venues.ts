@@ -152,7 +152,7 @@ export async function saveVenueAction(_prev: FormState, formData: FormData): Pro
     const { error } = await supabase.from("venues").insert({ ...row, slug, source: "admin" });
     if (error) return { error: toErrorCode(error) };
   }
-  for (const path of ["/admin/salles", "/salles", "/clubs", "/street-workout", "/coachs", "/carte", "/"]) revalidatePath(path);
+  for (const path of ["/admin/salles", "/salles", "/clubs", "/street-workout", "/recherche", "/carte", "/"]) revalidatePath(path);
   return { ok: true };
 }
 

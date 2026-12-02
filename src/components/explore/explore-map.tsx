@@ -1,73 +1,90 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Box, CalendarDays, Globe, Handshake, Layers, LoaderCircle, LocateFixed, Maximize2, Minus, Plus, SearchX, Tag, UserRound } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { EventIcon, PlaceIcon } from "@/components/brand/kind-icon";
-import { SportIcon } from "@/components/brand/sport-icon";
-import { CoachPortrait } from "@/components/coach/coach-portrait";
-import { findPreview, previewId, useCountdown, type PreviewItem } from "@/components/map/map-preview";
+import { ArrowLeft, Globe, Handshake, LoaderCircle, LocateFixed, MapPinned, Maximize2, Minus, Plus, SearchX, Tag } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PlaceIcon } from "@/components/brand/kind-icon";
 import { MapSheet } from "@/components/map/map-sheet";
-import { MapView, type MapApi } from "@/components/map/map-view";
-import { buildMarkers, shortDate, type MapCoach, type MapPlace } from "@/components/map/markers";
+import { MapView, type MapApi, type MapFrame, type MapMarker } from "@/components/map/map-view";
+import { placeMarker, type MapPlace } from "@/components/map/markers";
 import type { SheetSnap } from "@/components/map/sheet-snap";
+import { useStoredFlag } from "@/components/map/use-stored-flag";
+import { useTownWeather, WeatherBadge } from "@/components/map/weather-badge";
+import { WeatherEffects } from "@/components/map/weather-effects";
 import { CityCombobox } from "@/components/site/city-combobox";
 import { DemoBadge } from "@/components/ui/badge";
 import { Chip } from "@/components/ui/chip";
 import { toast } from "@/components/ui/toast";
-import { toggleFavoriteAction } from "@/lib/actions/favorites";
-import { ONLINE_SHOPS } from "@/lib/demo/partners";
-import { discoverRail, EXPLORE_LAYERS, LAYER_PARAM, monogram, PARTNERS_PARAM, placeLayer, type ExploreLayer } from "@/lib/explore";
-import { formatDistance, formatPrice } from "@/lib/format";
+import { countByTown, geometryBBox, isInside, placesInTown, pointsBBox, type Commune, type CommuneGeometry, type TownRef } from "@/lib/communes";
+import { ONLINE_SHOPS, type OnlineShop } from "@/lib/demo/partners";
+import { DEFAULT_MAP_FILTER, FILTER_PARAM, MAP_FILTERS, matchesFilter, monogram, type MapFilter } from "@/lib/explore";
+import { formatDistance } from "@/lib/format";
+import { distanceKm, type LatLng } from "@/lib/geo";
 import { localizedName } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
-import { searchCoaches, searchEvents, searchVenues, type EventCard, type SportRef } from "@/lib/search";
-import { DEFAULT_SEARCH_PLACE, type SearchPlace } from "@/lib/search-params";
+import { searchVenues, type SportRef } from "@/lib/search";
+import type { SearchPlace } from "@/lib/search-params";
 import { useMediaQuery } from "@/lib/use-media-query";
 
+type TownPlace = MapPlace & { townCode: string };
+/** The town being looked at. Without an outline (service unreachable) its places still show. */
+type OpenTown = TownRef & { geometry: CommuneGeometry | null };
+type SheetItem = { type: "place"; place: MapPlace } | { type: "online"; shop: OnlineShop };
+
 type Props = {
-  coaches: MapCoach[];
-  venues: MapPlace[];
-  events: EventCard[];
+  places: TownPlace[];
+  towns: TownRef[];
   sports: SportRef[];
-  /** Today in Paris, YYYY-MM-DD: past events are left out. */
-  today: string;
-  /** The signed-in visitor's favourite coaches; null for a visitor (no heart on the sheet). */
-  favorites?: string[] | null;
   initial: {
-    layer: ExploreLayer;
-    sport: string | null;
-    partnersOnly?: boolean;
+    filter: MapFilter;
+    /** Where the map opens: the place in the address, or the launch town. */
     place: SearchPlace;
+    /** That place was asked for (a search, a shared link): distances are measured from it. */
+    searched: boolean;
+    town: Commune | null;
     activeId: string | null;
   };
 };
 
-const controlClass = "press inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-line2 bg-paper text-ink hover:border-ink";
+const TOWN_PREFIX = "town:";
+/** Zooming in by hand past this, over a town that has places, opens it. */
+const ENTER_ZOOM = 13.4;
+/** Towns farther than this from where the visitor is do not count when framing the overview. */
+const OVERVIEW_KM = 12;
 
-function LayerIcon({ layer }: { layer: ExploreLayer }) {
-  if (layer === "all") return <Layers size={15} aria-hidden />;
-  if (layer === "coaches") return <UserRound size={15} aria-hidden />;
-  if (layer === "events") return <CalendarDays size={15} aria-hidden />;
-  return <PlaceIcon category={layer === "clubs" ? "club" : layer === "spots" ? "street_workout" : layer === "shops" ? "shop" : "gym"} size={15} />;
+const controlClass = "bu-float press inline-flex h-11 w-11 items-center justify-center rounded-2xl text-ink hover:border-ink";
+
+/** Outlines already received: opening the same town again is immediate. */
+const outlines = new Map<string, Commune>();
+
+async function fetchCommune(query: string): Promise<Commune | null> {
+  const known = outlines.get(query);
+  if (known) return known;
+  const response = await fetch(`/api/communes?${query}`);
+  if (response.status === 404 || response.status === 400) return null;
+  if (!response.ok) throw new Error(`communes ${response.status}`);
+  const { commune } = (await response.json()) as { commune: Commune };
+  outlines.set(query, commune);
+  outlines.set(`code=${commune.code}`, commune);
+  return commune;
 }
 
-/** One card of the rail. Each kind keeps the look of its pin, so the rail reads like the map. */
-function RailCard({ onClick, visual, eyebrow, voltEyebrow, name, detail, demo, partner }: { onClick: () => void; visual: ReactNode; eyebrow: string; voltEyebrow?: boolean; name: string; detail: ReactNode; demo?: string | null; partner?: boolean }) {
+const FILTER_ICON = { venues: "gym", clubs: "club", spots: "street_workout", shops: "shop" } as const;
+const FilterIcon = ({ filter }: { filter: MapFilter }) => (filter === "partners" ? <Handshake size={16} aria-hidden /> : <PlaceIcon category={FILTER_ICON[filter]} size={15} />);
+
+/** One card of the town's list. It keeps the look of its pin, so the list reads like the map. */
+function RailCard({ onClick, visual, eyebrow, name, detail, demo, partner }: { onClick: () => void; visual: ReactNode; eyebrow: string; name: string; detail: ReactNode; demo?: string | null; partner?: boolean }) {
   return (
     <button
       type="button"
       onClick={onClick}
       data-partner={partner ? "true" : undefined}
-      className={clsx(
-        "press hover-lift flex h-[78px] shrink-0 snap-start items-center gap-3 rounded-[22px] border bg-paper p-2.5 pr-4 text-left",
-        partner ? "w-[262px] border-volt-line" : "w-[226px] border-line2",
-      )}
+      className={clsx("bu-float press hover-lift flex h-[78px] w-[244px] shrink-0 snap-start items-center gap-3 !rounded-[22px] p-2.5 pr-4 text-left", partner && "!border-volt-line")}
     >
       {visual}
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1.5">
-          <span className={clsx("truncate text-[10.5px] font-bold uppercase tracking-[0.1em]", voltEyebrow ? "text-volt" : "text-muted")}>{eyebrow}</span>
+          <span className={clsx("truncate text-[10.5px] font-bold uppercase tracking-[0.1em]", partner ? "text-volt" : "text-muted")}>{eyebrow}</span>
           {demo ? <DemoBadge label={demo} className="!h-4 shrink-0 !px-1 !text-[9px]" /> : null}
         </span>
         <span className="mt-0.5 block truncate text-[14.5px] font-semibold text-ink">{name}</span>
@@ -77,141 +94,201 @@ function RailCard({ onClick, visual, eyebrow, voltEyebrow, name, detail, demo, p
   );
 }
 
+const Tile = ({ letters }: { letters: string }) => (
+  <span className="wordmark flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-volt text-black" style={{ fontSize: letters.length > 2 ? 17 : 21 }}>
+    {letters}
+  </span>
+);
+
+const OfferLine = ({ offer }: { offer: string }) => (
+  <span className="inline-flex max-w-full items-center gap-1.5 text-ink2">
+    <Tag size={12} aria-hidden className="shrink-0 text-volt" />
+    <span className="truncate">{offer}</span>
+  </span>
+);
+
 /**
- * The map as an experience of its own: everything BoldUP knows about an area on one
- * living map. Layers and disciplines on top, the camera on the right, and at the bottom
- * either what is worth discovering nearby or the sheet of the pin just selected.
+ * The map of places, in three levels. From afar: towns, each with how many places match the
+ * filter. A town is chosen: the camera goes in, its real border lights up and only its places
+ * show. A place is chosen: the camera tilts and flies to it, and its sheet opens. Zooming out
+ * goes back to the towns.
  */
-export function ExploreMap({ coaches, venues, events, sports, today, favorites = null, initial }: Props) {
+export function ExploreMap({ places, towns, sports, initial }: Props) {
   const { t, locale } = useI18n();
   const x = t.map;
-  const countdown = useCountdown();
   const desktop = useMediaQuery("(min-width: 768px)");
-  const [layer, setLayer] = useState<ExploreLayer>(initial.layer);
-  const [sport, setSport] = useState<string | null>(initial.sport);
-  const [partnersOnly, setPartnersOnly] = useState(Boolean(initial.partnersOnly));
-  const [place, setPlace] = useState<SearchPlace>(initial.place);
+  const calm = useMediaQuery("(prefers-reduced-motion: reduce)");
+
+  const [filter, setFilter] = useState<MapFilter>(initial.filter);
+  const [town, setTown] = useState<OpenTown | null>(initial.town);
+  /** What distances are measured from: the visitor's position or the town they searched. */
+  const [origin, setOrigin] = useState<SearchPlace | null>(initial.searched ? initial.place : null);
   const [activeId, setActiveId] = useState<string | null>(initial.activeId);
   /** An online partner shop (demonstration data): it has a sheet but no pin. */
   const [onlineId, setOnlineId] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(initial.activeId ? { id: initial.activeId, nonce: 0 } : null);
+  const [pitched, setPitched] = useState(Boolean(initial.activeId));
   /** The item whose sheet is playing its exit. */
-  const [closing, setClosing] = useState<PreviewItem | null>(null);
+  const [closing, setClosing] = useState<SheetItem | null>(null);
   const [snap, setSnap] = useState<SheetSnap>("closed");
-  const [pitched, setPitched] = useState(false);
-  const [recenter, setRecenter] = useState(0);
   const [locating, setLocating] = useState(false);
-  const [favoriteIds, setFavoriteIds] = useState(() => new Set(favorites ?? []));
-  const [favoritePending, startFavorite] = useTransition();
+  const [opening, setOpening] = useState<string | null>(null);
+  /** The town under the middle of the overview: whose weather is shown until one is chosen. */
+  const [centre, setCentre] = useState<LatLng & { name: string }>(initial.place);
+  const [hintSeen, setHintSeen] = useStoredFlag("bu.map.hint", false);
+  const [effectsOn, setEffectsOn] = useStoredFlag("bu.map.effects", true);
   const apiRef = useRef<MapApi | null>(null);
+  const filtersRef = useRef<HTMLDivElement>(null);
+  const request = useRef(0);
+  const nonce = useRef(0);
 
-  // ---- what is on the map, given the filters
-  const shown = useMemo(() => {
-    const on = (key: ExploreLayer) => layer === "all" || layer === key;
-    return {
-      // "partners only" is about places: people and events step aside
-      coaches: on("coaches") && !partnersOnly ? (searchCoaches(coaches, { center: place, sport }) as MapCoach[]) : [],
-      events: on("events") && !partnersOnly ? searchEvents(events, { center: place, today, sport, sort: "date" }) : [],
-      // with a discipline chosen, only the places where it is practised remain
-      places: (searchVenues(venues, { center: place, sport }) as MapPlace[]).filter((venue) => on(placeLayer(venue.category)) && (!partnersOnly || venue.partner)),
-    };
-  }, [coaches, venues, events, layer, sport, partnersOnly, place, today]);
+  // ---- what the filter leaves, and where
+  const matching = useMemo(() => searchVenues(places, { center: origin }).filter((place) => matchesFilter(place, filter)) as TownPlace[], [places, origin, filter]);
+  const townCounts = useMemo(() => countByTown(matching, towns), [matching, towns]);
+  const inTown = useMemo(() => (town ? placesInTown(matching, town) : []), [matching, town]);
 
-  const counts = useMemo(() => {
-    const places = { venues: 0, clubs: 0, spots: 0, shops: 0 };
-    for (const venue of venues) places[placeLayer(venue.category)] += 1;
-    return { ...places, coaches: coaches.length, events: searchEvents(events, { today }).length, partners: venues.filter((venue) => venue.partner).length };
-  }, [coaches, venues, events, today]);
-
-  /** Only the disciplines that have something on the map (plus the one selected). */
-  const sportChips = useMemo(
+  const markers = useMemo<MapMarker[]>(
     () =>
-      sports.filter(
-        (item) =>
-          item.slug === sport ||
-          coaches.some((coach) => coach.sports.some((entry) => entry.slug === item.slug)) ||
-          venues.some((venue) => venue.sports.includes(item.slug)) ||
-          events.some((event) => event.sportSlug === item.slug),
-      ),
-    [sports, sport, coaches, venues, events],
+      town
+        ? inTown.map(placeMarker)
+        : townCounts.map((item) => ({
+            id: TOWN_PREFIX + item.code,
+            kind: "town",
+            lat: item.lat,
+            lng: item.lng,
+            label: "",
+            title: item.name,
+            count: item.count,
+            description: x.town.open(item.name, x.places[filter](item.count)),
+          })),
+    [town, inTown, townCounts, filter, x],
   );
 
-  const markers = useMemo(() => buildMarkers({ coaches: shown.coaches, venues: shown.places, events: shown.events }, locale), [shown, locale]);
-  const total = markers.length;
-  const rail = useMemo(() => discoverRail({ coaches: shown.coaches, places: shown.places, events: shown.events, today }), [shown, today]);
-  // partner shops that only sell online are listed with the shops and with the partners (never as pins)
-  const onlineShops = !sport && (layer === "shops" || partnersOnly) ? ONLINE_SHOPS : [];
-  const onlineShop = onlineShops.find((shop) => shop.id === onlineId);
-  const preview: PreviewItem | null = findPreview(activeId, { coaches: shown.coaches, venues: shown.places, events: shown.events }) ?? (onlineShop ? { type: "online", shop: onlineShop } : null);
-  const sheetItem = preview ?? closing;
+  const overviewFrame = useCallback(
+    (list: readonly LatLng[], around: LatLng): MapFrame | null => {
+      const near = list.filter((item) => distanceKm(item, around) <= OVERVIEW_KM);
+      const box = pointsBBox(near.length ? near : list, 6);
+      nonce.current += 1;
+      return box ? { key: `all:${nonce.current}`, box, maxZoom: 12.2 } : null;
+    },
+    [],
+  );
+  const townFrame = (target: OpenTown, hold = false): MapFrame | null => {
+    const box = target.geometry ? geometryBBox(target.geometry) : pointsBBox(places.filter((place) => place.townCode === target.code));
+    nonce.current += 1;
+    return box ? { key: `${target.code}:${nonce.current}`, box, maxZoom: 15, hold } : null;
+  };
+  const [frame, setFrame] = useState<MapFrame | null>(() => {
+    if (initial.town) return { key: `${initial.town.code}:0`, box: geometryBBox(initial.town.geometry), maxZoom: 15 };
+    const list = countByTown(
+      places.filter((place) => matchesFilter(place, initial.filter)),
+      towns,
+    );
+    const near = list.filter((item) => distanceKm(item, initial.place) <= OVERVIEW_KM);
+    const box = pointsBBox(near.length ? near : list, 6);
+    return box ? { key: "all:0", box, maxZoom: 12.2 } : null;
+  });
 
-  // ---- keep the address bar in step, so the view can be shared (no navigation involved)
+  // partner shops that only sell online are listed with the shops and the partners (never as pins)
+  const onlineShops = filter === "shops" || filter === "partners" ? ONLINE_SHOPS : [];
+  const onlineShop = onlineShops.find((shop) => shop.id === onlineId);
+  const activePlace = town ? inTown.find((place) => place.id === activeId) : undefined;
+  const sheet: SheetItem | null = activePlace ? { type: "place", place: activePlace } : onlineShop ? { type: "online", shop: onlineShop } : null;
+  const sheetItem = sheet ?? closing;
+
+  // ---- keep the address bar in step, so the view can be shared (no navigation involved).
+  // A town is written by its centre: the visitor's own position never goes in the address.
   useEffect(() => {
     const params = new URLSearchParams();
-    if (layer !== "all") params.set("couche", LAYER_PARAM[layer]);
-    if (sport) params.set("sport", sport);
-    if (partnersOnly) params.set(PARTNERS_PARAM, "1");
-    if (place.isMe || place.name !== DEFAULT_SEARCH_PLACE.name) {
-      params.set("ville", place.name);
-      params.set("lat", place.lat.toFixed(5));
-      params.set("lng", place.lng.toFixed(5));
-      if (place.isMe) params.set("moi", "1");
+    if (filter !== DEFAULT_MAP_FILTER) params.set("couche", FILTER_PARAM[filter]);
+    if (town) {
+      params.set("ville", town.name);
+      params.set("lat", town.lat.toFixed(5));
+      params.set("lng", town.lng.toFixed(5));
     }
     if (activeId) params.set("id", activeId);
     const query = params.toString();
     window.history.replaceState(null, "", query ? `/carte?${query}` : "/carte");
-  }, [layer, sport, partnersOnly, place, activeId]);
+  }, [filter, town, activeId]);
 
-  // ---- selection
-  const select = (id: string | null) => {
-    // closing: the sheet keeps its content while it slides away
-    setClosing(id === null ? preview : null);
-    setActiveId(id);
+  // ---- on a phone the filters scroll sideways: the one in use stays in sight
+  useEffect(() => {
+    const row = filtersRef.current;
+    const chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (row && chip) row.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior: calm ? "auto" : "smooth" });
+  }, [filter, calm]);
+
+  // ---- level 3: a place
+  const choosePlace = (id: string) => {
+    setClosing(null);
     setOnlineId(null);
+    setActiveId(id);
+    setPitched(true);
+    setFocus((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
   };
   const chooseOnline = (id: string) => {
     setClosing(null);
     setActiveId(null);
     setOnlineId(id);
   };
-  /** Chosen outside the map (the rail): select it and fly to it. */
-  const choose = (id: string) => {
-    select(id);
-    setFocus((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
+  /** The sheet slides away, and the camera goes back, flat, to the whole town. */
+  const closeSheet = () => {
+    setClosing(sheet);
+    setOnlineId(null);
+    setFocus(null);
+    if (activeId && town) setFrame(townFrame(town));
+    setActiveId(null);
+    setPitched(false);
   };
 
-  // ---- filters (each change re-frames the map smoothly, see `fitKey`)
-  const pickLayer = (next: ExploreLayer) => {
-    select(null);
-    const target = layer === next ? "all" : next;
-    setLayer(target);
-    if (target === "coaches" || target === "events") setPartnersOnly(false);
+  // ---- level 2: a town
+  const enter = (next: OpenTown, hold = false) => {
+    request.current += 1;
+    setOpening(null);
+    setHintSeen(true);
+    setActiveId(null);
+    setOnlineId(null);
+    setFocus(null);
+    setPitched(false);
+    setTown(next);
+    setFrame(townFrame(next, hold));
   };
-  const pickSport = (slug: string | null) => {
-    select(null);
-    setSport((current) => (current === slug ? null : slug));
+  const openTown = async (ref: TownRef) => {
+    const mine = ++request.current;
+    setOpening(ref.name);
+    try {
+      const commune = await fetchCommune(ref.code.startsWith("nom:") ? `lat=${ref.lat.toFixed(3)}&lng=${ref.lng.toFixed(3)}` : `code=${ref.code}`);
+      if (mine !== request.current) return;
+      // a town known only by the address of its places keeps its own code when no outline is found
+      enter(commune ?? { ...ref, geometry: null });
+    } catch {
+      if (mine !== request.current) return;
+      toast.error(x.town.outlineMissing);
+      enter({ ...ref, geometry: null });
+    }
   };
-  const togglePartners = () => {
-    select(null);
-    if (!partnersOnly && (layer === "coaches" || layer === "events")) setLayer("all");
-    setPartnersOnly((value) => !value);
-  };
-  const reset = () => {
-    select(null);
-    setLayer("all");
-    setSport(null);
-    setPartnersOnly(false);
-  };
-  const moveTo = (next: SearchPlace) => {
-    select(null);
-    setPlace(next);
-    setRecenter((value) => value + 1);
+  /** A town searched by name, or the one the visitor is in. */
+  const goTo = async (next: SearchPlace) => {
+    const mine = ++request.current;
+    setOrigin(next);
+    setOpening(next.name);
+    try {
+      const commune = await fetchCommune(`lat=${next.lat.toFixed(3)}&lng=${next.lng.toFixed(3)}`);
+      if (mine !== request.current) return;
+      if (commune) {
+        enter(commune);
+        return;
+      }
+      toast.error(x.town.notFound);
+    } catch {
+      if (mine !== request.current) return;
+      toast.error(x.town.outlineMissing);
+      const known = towns.find((item) => item.name.toLowerCase() === next.name.toLowerCase());
+      if (known) enter({ ...known, geometry: null });
+    }
+    if (mine === request.current) setOpening(null);
   };
   const locate = () => {
-    if (place.isMe) {
-      setRecenter((value) => value + 1);
-      return;
-    }
     if (!("geolocation" in navigator)) {
       toast.error(x.locationDenied);
       return;
@@ -220,7 +297,7 @@ export function ExploreMap({ coaches, venues, events, sports, today, favorites =
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setLocating(false);
-        moveTo({ name: x.myPosition, lat: position.coords.latitude, lng: position.coords.longitude, isMe: true });
+        goTo({ name: x.myPosition, lat: position.coords.latitude, lng: position.coords.longitude, isMe: true });
       },
       () => {
         setLocating(false);
@@ -230,137 +307,187 @@ export function ExploreMap({ coaches, venues, events, sports, today, favorites =
     );
   };
 
-  // ---- favourites (coaches, signed-in visitors): saved for real, shown at once
-  const toggleFavorite = (coachId: string) => {
-    const next = !favoriteIds.has(coachId);
-    const apply = (on: boolean) =>
-      setFavoriteIds((current) => {
-        const copy = new Set(current);
-        if (on) copy.add(coachId);
-        else copy.delete(coachId);
-        return copy;
-      });
-    apply(next);
-    startFavorite(async () => {
-      const result = await toggleFavoriteAction(coachId);
-      if (!result.ok) {
-        apply(!next);
-        toast.error(t.common.errors[result.error]);
-        return;
-      }
-      apply(result.data.favorite);
-      toast.success(result.data.favorite ? x.sheet.favoriteAdded : x.sheet.favoriteRemoved);
-    });
+  // ---- level 1: the towns
+  const clearTown = () => {
+    request.current += 1;
+    setOpening(null);
+    if (sheet) setClosing(sheet);
+    setActiveId(null);
+    setOnlineId(null);
+    setFocus(null);
+    setPitched(false);
+    setTown(null);
+  };
+  /** The visitor zoomed out: the camera stays where they put it. */
+  const leaveTown = () => {
+    clearTown();
+    setFrame(null);
+  };
+  const seeTowns = () => {
+    const around = town ?? origin ?? centre;
+    clearTown();
+    setFrame(overviewFrame(townCounts, around));
   };
 
-  const fitKey = `${layer}|${sport}|${partnersOnly}|${place.lat}|${place.lng}`;
-  // room taken by the controls on top and by the rail or the sheet below (on desktop the sheet is a panel on the left)
-  const padding = desktop ? { top: 90, bottom: preview ? 0 : 70, left: preview ? 400 : 0 } : { top: 100, bottom: preview ? 150 : 80 };
+  const pickFilter = (next: MapFilter) => {
+    if (next === filter) return;
+    if (sheet) setClosing(sheet);
+    setActiveId(null);
+    setOnlineId(null);
+    setFocus(null);
+    setPitched(false);
+    setFilter(next);
+    if (town) {
+      if (activeId) setFrame(townFrame(town));
+      return;
+    }
+    const list = countByTown(
+      places.filter((place) => matchesFilter(place, next)),
+      towns,
+    );
+    setFrame(overviewFrame(list, origin ?? centre));
+  };
+
+  const onSelect = (id: string | null) => {
+    if (id === null) {
+      if (sheet) closeSheet();
+      return;
+    }
+    if (id.startsWith(TOWN_PREFIX)) {
+      const ref = towns.find((item) => TOWN_PREFIX + item.code === id);
+      if (ref) openTown(ref);
+      return;
+    }
+    choosePlace(id);
+  };
+
+  /** The overview came to rest: name the town in the middle (for the weather), and open a town one has zoomed into. */
+  const onRest = async (view: LatLng & { zoom: number; user: boolean }) => {
+    if (town) return;
+    if (view.user && view.zoom >= ENTER_ZOOM) {
+      const near = townCounts.filter((item) => distanceKm(item, view) < 5).sort((a, b) => distanceKm(a, view) - distanceKm(b, view));
+      const mine = request.current;
+      for (const item of near.slice(0, 3)) {
+        if (item.code.startsWith("nom:")) continue;
+        const commune = await fetchCommune(`code=${item.code}`).catch(() => null);
+        if (mine !== request.current) return;
+        if (commune && isInside(commune.geometry, view)) {
+          enter(commune, true);
+          return;
+        }
+      }
+    }
+    if (distanceKm(view, centre) < 2.5) return;
+    const commune = await fetchCommune(`lat=${view.lat.toFixed(2)}&lng=${view.lng.toFixed(2)}`).catch(() => null);
+    if (commune) setCentre({ name: commune.name, lat: commune.lat, lng: commune.lng });
+  };
+
+  const weather = useTownWeather(town ?? centre);
+  const me = useMemo(() => (origin?.isMe ? { lat: origin.lat, lng: origin.lng } : null), [origin]);
+  const boundary = useMemo(() => (town?.geometry ? { code: town.code, geometry: town.geometry, credit: x.outlineCredit } : null), [town, x]);
+
+  // room taken by the controls on top and by the list or the sheet below (on desktop the sheet is a panel on the left)
+  const padding = desktop ? { top: 90, bottom: sheet ? 0 : town ? 80 : hintSeen ? 20 : 60, left: sheet ? 400 : 0, right: town ? 0 : 40 } : { top: 104, bottom: sheet ? 210 : town ? (inTown.length === 0 && onlineShops.length ? 150 : 108) : hintSeen ? 30 : 76, left: town ? -20 : 12, right: town ? -20 : 12 };
   const sportName = (slug: string) => {
     const found = sports.find((item) => item.slug === slug);
     return found ? localizedName(found, locale) : slug;
   };
-  const demoPartners = shown.places.some((venue) => venue.partner && venue.isDemo);
-  const withSports = layer === "all" || layer === "coaches" || layer === "clubs" || layer === "events";
+  const shown = town ? inTown : matching;
+  const demoPartners = shown.some((place) => place.partner && place.isDemo);
 
   return (
-    <div className="relative h-[calc(100dvh-64px-60px-env(safe-area-inset-bottom))] overflow-hidden bg-sand md:h-[calc(100dvh-72px)]" data-testid="explore" data-sheet={preview ? snap : "closed"}>
+    <div
+      className="relative h-[calc(100dvh-64px-60px-env(safe-area-inset-bottom))] overflow-hidden bg-sand md:h-[calc(100dvh-72px)]"
+      data-testid="explore"
+      data-level={activePlace ? "place" : town ? "town" : "towns"}
+      data-sheet={sheet ? snap : "closed"}
+    >
       <div className="absolute inset-0">
         <MapView
-          center={place}
-          zoom={12.6}
+          center={initial.town ?? initial.place}
+          zoom={11.2}
+          minZoom={5}
           markers={markers}
           activeId={activeId}
-          onSelect={select}
-          me={place.isMe ? place : null}
-          fitKey={fitKey}
-          fitRadiusKm={desktop ? 5 : 3.5}
-          recenterSignal={recenter}
-          focusOnSelect
+          onSelect={onSelect}
+          me={me}
           focus={focus}
           pitched={pitched}
+          frame={frame}
+          onLeaveFrame={town ? leaveTown : undefined}
+          boundary={boundary}
+          hideTownLabels={!town}
+          onRest={onRest}
           controls={false}
           apiRef={apiRef}
           padding={padding}
           clusterLabel={x.cluster}
+          townGroupLabel={x.town.group}
           fallback={x.unavailable}
           className="h-full w-full"
         />
       </div>
+      {weather && effectsOn && !calm ? <WeatherEffects weather={weather.weather} /> : null}
 
       {/* ------------------------------------------------ top: where, and what to show */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 space-y-2 px-3 pt-3 md:px-5 md:pt-4">
-        <div className="pointer-events-auto flex items-center gap-2 md:max-w-[440px]">
-          <CityCombobox value={place} onChange={(next) => moveTo({ name: next.name, lat: next.lat, lng: next.lng, isMe: next.isMe })} className="min-w-0 flex-1" />
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[24] space-y-2 px-3 pt-3 md:px-5 md:pt-4">
+        <div className="pointer-events-auto flex items-center gap-2 md:max-w-[400px]">
+          <CityCombobox value={town} onChange={(next) => goTo({ name: next.name, lat: next.lat, lng: next.lng, isMe: next.isMe })} className="min-w-0 flex-1" />
           <button
             type="button"
             onClick={locate}
             disabled={locating}
             aria-label={locating ? x.controls.locating : x.controls.locate}
             title={x.controls.locate}
-            aria-pressed={Boolean(place.isMe)}
-            className={clsx("press inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-line2 bg-sand text-ink hover:border-ink", place.isMe && "!border-volt !text-volt")}
+            className={clsx("bu-float press inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-ink hover:border-ink", me && "!border-volt !text-volt")}
             data-testid="map-locate"
           >
             {locating ? <LoaderCircle size={19} className="animate-spin" aria-hidden /> : <LocateFixed size={19} aria-hidden />}
           </button>
         </div>
 
-        <div className="no-scrollbar pointer-events-auto -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 md:-mx-5 md:px-5" role="group" aria-label={x.layersLabel}>
-          <button
-            type="button"
-            onClick={togglePartners}
-            aria-pressed={partnersOnly}
-            title={x.partnersOnlyHint}
-            className={clsx(
-              "press inline-flex h-10 shrink-0 select-none items-center gap-2 whitespace-nowrap rounded-full border px-4 text-[13.5px] font-semibold",
-              partnersOnly ? "border-volt bg-volt text-black" : "border-volt-line bg-paper text-volt hover:border-volt",
-            )}
-            data-testid="layer-partners"
-          >
-            <Handshake size={16} aria-hidden />
-            {x.partnersOnly}
-            <span className="tabular text-[12px] opacity-70">{counts.partners}</span>
-          </button>
-          <span aria-hidden className="h-5 w-px shrink-0 bg-line2" />
-          {EXPLORE_LAYERS.map((key) => (
-            <Chip key={key} active={layer === key} onClick={() => pickLayer(key)} data-testid={`layer-${key}`}>
-              <LayerIcon layer={key} />
-              {x.layers[key]}
-              {key !== "all" ? <span className="tabular text-[12px] opacity-60">{counts[key]}</span> : null}
+        <div ref={filtersRef} className="no-scrollbar pointer-events-auto relative -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 md:-mx-5 md:w-fit md:max-w-[100vw] md:px-5" role="group" aria-label={x.filtersLabel}>
+          {MAP_FILTERS.map((key) => (
+            <Chip key={key} active={filter === key} onClick={() => pickFilter(key)} data-testid={`map-filter-${key}`}>
+              <FilterIcon filter={key} />
+              {x.filters[key]}
             </Chip>
           ))}
         </div>
 
-        {withSports && sportChips.length ? (
-          <div className="no-scrollbar pointer-events-auto -mx-3 flex gap-1.5 overflow-x-auto px-3 pb-0.5 md:-mx-5 md:px-5" role="group" aria-label={x.sportsLabel}>
-            {sportChips.map((item) => (
-              <Chip key={item.id} size="sm" active={sport === item.slug} onClick={() => pickSport(item.slug)} data-testid={`map-sport-${item.slug}`}>
-                <SportIcon icon={item.icon} size={14} className={sport === item.slug ? undefined : "text-muted"} />
-                {localizedName(item, locale)}
-              </Chip>
-            ))}
-          </div>
+        {town || opening ? (
+          <button
+            type="button"
+            key={opening ?? town?.code}
+            onClick={seeTowns}
+            aria-label={opening ? x.town.loading : x.town.back}
+            title={opening ? x.town.loading : x.town.back}
+            className="bu-float press animate-fade-up pointer-events-auto inline-flex h-11 max-w-[calc(100%-216px)] items-center gap-2 rounded-full pl-2.5 pr-3.5 text-left text-ink hover:border-ink md:max-w-[400px]"
+            data-testid="town-chip"
+          >
+            {opening ? <LoaderCircle size={17} className="shrink-0 animate-spin text-muted" aria-hidden /> : <ArrowLeft size={17} aria-hidden className="shrink-0 text-muted" />}
+            <span className="line-clamp-2 text-[12px] font-semibold leading-[1.15] md:text-[14px]">{opening ?? town?.name}</span>
+            {town && !opening ? <span className="stat shrink-0 text-[15px] text-volt">{inTown.length}</span> : null}
+          </button>
         ) : null}
       </div>
 
-      {/* ------------------------------------------------ right: camera */}
-      <div className="absolute right-3 top-[164px] z-20 flex flex-col gap-2 md:right-5 md:top-[172px]">
-        <button
-          type="button"
-          onClick={() => setPitched((value) => !value)}
-          aria-pressed={pitched}
-          aria-label={pitched ? x.controls.view2d : x.controls.view3d}
-          title={pitched ? x.controls.view2d : x.controls.view3d}
-          className={clsx(controlClass, pitched && "!border-volt !bg-volt !text-black")}
-          data-testid="map-tilt"
-        >
-          <Box size={18} aria-hidden />
-        </button>
-        <button type="button" onClick={() => apiRef.current?.fitAll()} aria-label={x.controls.fit} title={x.controls.fit} className={controlClass} data-testid="map-fit">
+      {/* ------------------------------------------------ right: the weather, then the camera */}
+      <div className="pointer-events-none absolute right-3 top-[118px] z-20 flex flex-col items-end gap-2 md:right-5 md:top-3">
+        {weather ? <WeatherBadge current={weather} effects={calm ? null : { on: effectsOn, toggle: () => setEffectsOn(!effectsOn) }} className="pointer-events-auto" /> : null}
+        {pitched ? (
+          <button type="button" onClick={() => setPitched(false)} aria-label={x.controls.view2d} title={x.controls.view2d} className="press animate-pop pointer-events-auto inline-flex h-11 min-w-11 items-center justify-center rounded-2xl bg-volt px-3 text-[14px] font-extrabold text-black" data-testid="map-2d">
+            {x.controls.short2d}
+          </button>
+        ) : town ? (
+          <button type="button" onClick={() => setPitched(true)} aria-label={x.controls.view3d} title={x.controls.view3d} className={clsx(controlClass, "pointer-events-auto text-[14px] font-extrabold")} data-testid="map-tilt">
+            {x.controls.short3d}
+          </button>
+        ) : null}
+        <button type="button" onClick={seeTowns} aria-label={x.controls.fit} title={x.controls.fit} className={clsx(controlClass, "pointer-events-auto")} data-testid="map-fit">
           <Maximize2 size={17} aria-hidden />
         </button>
-        <div className="hidden flex-col overflow-hidden rounded-2xl border border-line2 bg-paper md:flex">
+        <div className="bu-float pointer-events-auto hidden flex-col overflow-hidden rounded-2xl md:flex">
           <button type="button" onClick={() => apiRef.current?.zoomBy(1)} aria-label={x.controls.zoomIn} title={x.controls.zoomIn} className="press inline-flex h-11 w-11 items-center justify-center text-ink hover:bg-sand2">
             <Plus size={18} aria-hidden />
           </button>
@@ -371,162 +498,112 @@ export function ExploreMap({ coaches, venues, events, sports, today, favorites =
         </div>
       </div>
 
-      {/* ------------------------------------------------ bottom: what is worth discovering (steps aside for the sheet) */}
+      {/* ------------------------------------------------ bottom: what is here (steps aside for the sheet) */}
       <div
-        className={clsx("pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-3 transition-[opacity,transform] duration-300 ease-out-soft md:pb-5", preview && "translate-y-3 opacity-0")}
-        inert={Boolean(preview)}
+        className={clsx("pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-9 transition-[opacity,transform] duration-300 ease-out-soft", sheet && "translate-y-3 opacity-0")}
+        inert={Boolean(sheet)}
       >
-        {total === 0 && onlineShops.length === 0 ? (
-          <div className="pointer-events-auto mx-3 flex max-w-[420px] items-center gap-3 rounded-[22px] border border-line2 bg-paper p-3.5 md:mx-5">
+        {!town && !hintSeen && townCounts.length ? (
+          <div className="bu-float animate-fade-up pointer-events-auto mx-3 mb-2 inline-flex items-center gap-3 rounded-full py-1 pl-4 pr-1 text-[13.5px] text-ink2 md:mx-5" data-testid="map-hint">
+            {x.hint.text}
+            <button type="button" onClick={() => setHintSeen(true)} className="press inline-flex h-9 items-center rounded-full bg-sand2 px-3.5 text-[13px] font-semibold text-ink">
+              {x.hint.ok}
+            </button>
+          </div>
+        ) : null}
+
+        {shown.length === 0 ? (
+          <div className="bu-float animate-fade-up pointer-events-auto mx-3 flex max-w-[460px] items-center gap-3 rounded-[22px] p-3.5 md:mx-5" data-testid="map-empty">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink">
               <SearchX size={19} aria-hidden />
             </span>
-            <p className="min-w-0 flex-1 text-[14px] text-ink2">{x.empty}</p>
-            <button type="button" onClick={reset} className="press shrink-0 rounded-full bg-volt px-3.5 py-2 text-[13px] font-semibold text-black">
-              {x.emptyAction}
-            </button>
+            <p className="min-w-0 flex-1 text-[14px] leading-snug text-ink2" aria-live="polite">
+              {town ? x.town.empty[filter](town.name) : x.empty}
+            </p>
+            {town ? (
+              <button type="button" onClick={seeTowns} className="press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line2 px-3.5 text-[13px] font-semibold text-ink hover:border-ink">
+                <MapPinned size={15} aria-hidden />
+                {x.town.see}
+              </button>
+            ) : null}
           </div>
         ) : (
-          <>
-            <div className="mx-3 mb-2 flex items-center gap-2 md:mx-5">
-              <p className="pointer-events-auto inline-flex h-8 min-w-0 items-center gap-2 rounded-full border border-line2 bg-paper px-3.5 text-[12.5px] text-muted" aria-live="polite" data-testid="explore-count">
-                <span className="shrink-0 font-semibold text-ink">{x.discover.title}</span>
-                <span className="truncate">
-                  {x.count(total)} · {place.isMe ? x.aroundMe : x.around(place.name)}
-                </span>
-              </p>
+          <div className="mx-3 flex items-center md:mx-5">
+            <p className="bu-float pointer-events-auto inline-flex h-9 min-w-0 items-center gap-2 rounded-full px-3.5 text-[12.5px] text-muted" aria-live="polite" data-testid="explore-count">
+              <span className="truncate">
+                <span className="font-semibold text-ink">{x.places[filter](shown.length)}</span>
+                {town ? null : ` · ${x.towns(townCounts.length)}`}
+              </span>
               {demoPartners ? (
-                <p className="pointer-events-auto hidden h-8 items-center gap-2 rounded-full border border-line2 bg-paper px-3 text-[12px] text-muted md:inline-flex">
+                <span className="inline-flex shrink-0" title={x.discover.demoPartners}>
                   <DemoBadge label={t.common.demo} />
-                  {x.discover.demoPartners}
-                </p>
+                </span>
               ) : null}
-            </div>
-            <div className="no-scrollbar pointer-events-auto flex snap-x gap-2.5 overflow-x-auto px-3 pb-1 md:px-5" data-testid="explore-rail">
-              {rail.map((item) => {
-                if (item.type === "coach") {
-                  const coach = item.coach;
-                  const price = coach.minPriceCents != null && !coach.pricesHidden ? `${x.sheet.priceFrom} ${formatPrice(coach.minPriceCents, locale)}` : x.sheet.priceOnRequest;
-                  return (
-                    <RailCard
-                      key={item.id}
-                      onClick={() => choose(item.id)}
-                      visual={
-                        <span className="m-0.5 h-[52px] w-[52px] shrink-0 rounded-full p-[2.5px] ring-2 ring-volt">
-                          <span className="block h-full w-full overflow-hidden rounded-full bg-sand2">
-                            <CoachPortrait photoPath={coach.photoPath} name={coach.displayName} className="grayscale" />
-                          </span>
-                        </span>
-                      }
-                      eyebrow={coach.sports[0] ? localizedName(coach.sports[0], locale) : x.kind.coach}
-                      name={coach.displayName}
-                      detail={[price, coach.distanceKm != null ? formatDistance(coach.distanceKm, locale) : null].filter(Boolean).join(" · ")}
-                    />
-                  );
-                }
-                if (item.type === "event") {
-                  const event = item.event;
-                  return (
-                    <RailCard
-                      key={item.id}
-                      onClick={() => choose(item.id)}
-                      visual={
-                        <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[16px] bg-ink leading-none text-paper">
-                          <span className="stat text-[21px]">{Number(event.startsOn.slice(8))}</span>
-                          <span className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.08em]">{shortDate(event.startsOn, locale).replace(/^\d+\s*/, "").replace(".", "")}</span>
-                        </span>
-                      }
-                      eyebrow={`${countdown(event, today)} · ${t.events.kinds[event.kind]}`}
-                      name={event.name}
-                      detail={
-                        <span className="inline-flex max-w-full items-center gap-1.5">
-                          <EventIcon kind={event.kind} size={12} />
-                          <span className="truncate">{[event.city, event.distanceKm != null ? formatDistance(event.distanceKm, locale) : null].filter(Boolean).join(" · ")}</span>
-                        </span>
-                      }
-                    />
-                  );
-                }
-                const venue = item.place;
-                const letters = monogram(venue.name, venue.brandInitials);
-                return (
-                  <RailCard
-                    key={item.id}
-                    onClick={() => choose(item.id)}
-                    partner={venue.partner}
-                    visual={
-                      venue.partner ? (
-                        <span className="wordmark flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-volt text-black" style={{ fontSize: letters.length > 2 ? 17 : 21 }}>
-                          {letters}
-                        </span>
-                      ) : (
-                        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-sand2 text-ink3">
-                          <PlaceIcon category={venue.category} size={22} />
-                        </span>
-                      )
-                    }
-                    eyebrow={venue.partner ? `${x.discover.partner} · ${t.common.venueCategories[venue.category]}` : t.common.venueCategories[venue.category]}
-                    voltEyebrow={venue.partner}
-                    demo={venue.partner && venue.isDemo ? t.common.demo : null}
-                    name={venue.name}
-                    detail={
-                      venue.partner && venue.partnerOffer ? (
-                        <span className="inline-flex max-w-full items-center gap-1.5 text-ink2">
-                          <Tag size={12} aria-hidden className="shrink-0 text-volt" />
-                          <span className="truncate">{venue.partnerOffer}</span>
-                        </span>
-                      ) : (
-                        [venue.city, venue.distanceKm != null ? formatDistance(venue.distanceKm, locale) : null].filter(Boolean).join(" · ")
-                      )
-                    }
-                  />
-                );
-              })}
-              {onlineShops.map((shop) => (
-                <RailCard
-                  key={shop.id}
-                  onClick={() => chooseOnline(shop.id)}
-                  partner
-                  visual={
-                    <span className="wordmark relative flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-volt text-[21px] text-black">
-                      {shop.initials}
-                      <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-base text-ink ring-[1.5px] ring-volt">
-                        <Globe size={11} aria-hidden />
-                      </span>
-                    </span>
-                  }
-                  eyebrow={x.kind.online}
-                  voltEyebrow
-                  demo={t.common.demo}
-                  name={shop.name}
-                  detail={
-                    <span className="inline-flex max-w-full items-center gap-1.5 text-ink2">
-                      <Tag size={12} aria-hidden className="shrink-0 text-volt" />
-                      <span className="truncate">{shop.offer[locale]}</span>
-                    </span>
-                  }
-                />
-              ))}
-            </div>
-          </>
+            </p>
+          </div>
         )}
+
+        {town && (inTown.length || onlineShops.length) ? (
+          <div className="no-scrollbar pointer-events-auto mt-2 flex w-full max-w-fit snap-x scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-1 md:scroll-px-5 md:px-5" role="group" aria-label={x.town.list(town.name)} data-testid="explore-rail">
+            {inTown.map((place) => (
+              <RailCard
+                key={place.id}
+                onClick={() => choosePlace(place.id)}
+                partner={place.partner}
+                visual={
+                  place.partner ? (
+                    <Tile letters={monogram(place.name, place.brandInitials)} />
+                  ) : (
+                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-sand2 text-ink3">
+                      <PlaceIcon category={place.category} size={22} />
+                    </span>
+                  )
+                }
+                eyebrow={t.common.venueCategories[place.category]}
+                demo={place.partner && place.isDemo ? t.common.demo : null}
+                name={place.name}
+                detail={
+                  place.partner && place.partnerOffer ? (
+                    <OfferLine offer={place.partnerOffer} />
+                  ) : (
+                    [place.address ?? place.city, place.distanceKm != null ? formatDistance(place.distanceKm, locale) : null].filter(Boolean).join(" · ")
+                  )
+                }
+              />
+            ))}
+            {onlineShops.map((shop) => (
+              <RailCard
+                key={shop.id}
+                onClick={() => chooseOnline(shop.id)}
+                partner
+                visual={
+                  <span className="relative">
+                    <Tile letters={shop.initials} />
+                    <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-base text-ink ring-[1.5px] ring-volt">
+                      <Globe size={11} aria-hidden />
+                    </span>
+                  </span>
+                }
+                eyebrow={x.kind.online}
+                demo={t.common.demo}
+                name={shop.name}
+                detail={<OfferLine offer={shop.offer[locale]} />}
+              />
+            ))}
+          </div>
+        ) : null}
       </div>
 
-      {/* ------------------------------------------------ the sheet of the selected pin */}
+      {/* ------------------------------------------------ the sheet of the selected place */}
       {sheetItem ? (
         <MapSheet
           item={sheetItem}
-          open={Boolean(preview)}
-          onClose={() => select(null)}
+          open={Boolean(sheet)}
+          onClose={closeSheet}
           onExited={() => setClosing(null)}
           onSnap={setSnap}
-          today={today}
+          from={origin ? { me: Boolean(origin.isMe), name: origin.name } : null}
           sportName={sportName}
-          favorite={
-            favorites !== null && sheetItem.type === "coach"
-              ? { active: favoriteIds.has(previewId(sheetItem)), pending: favoritePending, toggle: () => toggleFavorite(previewId(sheetItem)) }
-              : null
-          }
         />
       ) : null}
     </div>

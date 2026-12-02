@@ -13,12 +13,12 @@ import { COACH_PLANS, type CoachPlan } from "@/lib/domain";
 import { formatPrice } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 
-type FeatureKey = "directory" | "requests" | "agenda" | "stats" | "boost" | "advanced" | "priority" | "gold" | "tracking";
+type FeatureKey = "directory" | "requests" | "agenda" | "stats" | "boost" | "advanced" | "priority" | "gold";
 /** What each plan lists. `soon`: announced by the prototype, not in service yet (nothing is gated by plan today). */
 const FEATURES: Record<CoachPlan, { key: FeatureKey; soon?: boolean }[]> = {
   starter: [{ key: "directory" }, { key: "requests" }, { key: "agenda" }, { key: "stats" }],
   pro: [{ key: "boost", soon: true }, { key: "advanced", soon: true }],
-  premium: [{ key: "priority", soon: true }, { key: "gold", soon: true }, { key: "tracking", soon: true }],
+  premium: [{ key: "priority", soon: true }, { key: "gold", soon: true }],
 };
 const INCLUDES: Partial<Record<CoachPlan, CoachPlan>> = { pro: "starter", premium: "pro" };
 

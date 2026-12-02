@@ -45,7 +45,7 @@ function Step({ index, done }: { index: number; done: boolean }) {
       aria-hidden
       className={clsx(
         "inline-flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full text-[11px] font-bold tabular transition-colors duration-300",
-        done ? "bg-ink text-black" : "bg-sand2 text-muted",
+        done ? "bg-ink text-paper" : "bg-sand2 text-muted",
       )}
     >
       {done ? <Check size={12} strokeWidth={3.2} /> : index}

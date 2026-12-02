@@ -79,7 +79,7 @@ const quietButton = "press inline-flex h-9 items-center rounded-full bg-sand px-
  * only a real fragment navigation makes the browser mark the card as `:target`.
  */
 function DetailsLink({ href, children }: { href: string; children: ReactNode }) {
-  const className = "press mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-black hover:bg-ink3";
+  const className = "press mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-paper hover:bg-ink3";
   const content = (
     <>
       {children}
@@ -365,7 +365,7 @@ export function BookingsCalendar({ sessions, today, initialView = DEFAULT_CALEND
             setCursor(next);
             setSelectedId(null);
           }}
-          className="press mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-ink px-4 py-2 text-left text-[13px] font-semibold text-black hover:bg-ink3"
+          className="press mt-3 inline-flex min-h-10 items-center gap-2 rounded-full bg-ink px-4 py-2 text-left text-[13px] font-semibold text-paper hover:bg-ink3"
           data-testid="calendar-next-session"
         >
           <span className="capitalize-first">{c.sessions.nextSession(dayLabelShort(next, locale))}</span>

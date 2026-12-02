@@ -18,7 +18,7 @@ export async function SiteFooter() {
   const proHref = isCoach ? "/pro" : user ? "/devenir-coach" : "/inscription?role=coach";
   const link = "inline-flex min-h-9 items-center text-[14.5px] text-muted transition-colors hover:text-ink";
   const explore = [
-    { href: "/coachs", label: nav.findCoach },
+    { href: "/recherche", label: nav.findCoach },
     { href: "/carte", label: nav.map },
     { href: "/evenements", label: nav.events },
     { href: "/clubs", label: nav.clubs },

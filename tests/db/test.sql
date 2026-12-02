@@ -68,6 +68,11 @@ select t_true((select count(*) from verification_events where document_id = :'do
 -- ===== coach submits
 reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false), set_config('request.jwt.claim.role', 'authenticated', false) \gset
 set role authenticated;
+select t_expect($$select public.submit_coach_profile()$$, 'profile_incomplete');
+select t_true(not public.coach_identity_complete(auth.uid()), 'the private details of the application are still missing');
+update coach_profiles set birth_date = '1990-05-04', years_experience = 6, departments = '{94}' where id = auth.uid();
+update profiles set phone = '06 00 00 00 00', address = '1 rue de Test', postal_code = '94000', city = 'Créteil' where id = auth.uid();
+select t_true(public.coach_identity_complete(auth.uid()), 'private details complete');
 select t_true(public.submit_coach_profile() = 'awaiting_review', 'coach submits a complete profile');
 select t_expect($$select public.admin_review_document((select id from public.coach_documents limit 1), 'approve')$$, 'forbidden');
 
@@ -291,6 +296,52 @@ select t_true(public.respond_booking(:'bk', 'accept') = 'accepted', 'coach accep
 select t_expect(format($$select public.respond_booking(%L, 'decline')$$, :'bk'), 'invalid_transition');
 select t_expect(format($$select public.respond_booking(%L, 'complete')$$, :'bk'), 'booking_not_finished');
 
+-- ===== reminders (BoldUP Pro)
+insert into coach_reminder_settings (coach_id, enabled, offsets_min, channels) values (auth.uid(), true, '{30,15}', '{app}');
+select t_true((select count(*) from booking_reminders where booking_id = :'bk' and status = 'pending') = 2, 'turning reminders on plans them for the confirmed sessions');
+update coach_reminder_settings set offsets_min = '{30}' where coach_id = auth.uid();
+select t_true((select string_agg(status || offset_min, ',' order by offset_min) from booking_reminders where booking_id = :'bk') = 'cancelled15,pending30', 'a removed delay is cancelled, the other stays');
+update coach_reminder_settings set offsets_min = '{30}' where coach_id = auth.uid();
+select t_true((select count(*) from booking_reminders where booking_id = :'bk') = 2, 'saving again plans nothing twice');
+select t_expect($$update public.coach_reminder_settings set channels = '{sms}' where coach_id = auth.uid()$$, 'check constraint');
+select t_expect($$update public.coach_reminder_settings set offsets_min = '{4}' where coach_id = auth.uid()$$, 'check constraint');
+select t_expect($$update public.coach_reminder_settings set offsets_min = '{5,6,7,8,9,10,11}' where coach_id = auth.uid()$$, 'check constraint');
+select t_expect($$insert into public.coach_reminder_settings (coach_id) values ('00000000-0000-0000-0000-00000000000d')$$, 'row-level security');
+select t_expect($$update public.booking_reminders set status = 'sent'$$, 'permission denied');
+select t_expect($$select public.dispatch_app_reminders()$$, 'permission denied');
+select t_expect($$select public.claim_email_reminders(10)$$, 'permission denied');
+select t_expect(format($$select public.send_manual_reminder(%L, '  ')$$, :'bk'), 'invalid_input');
+select t_true(public.send_manual_reminder(:'bk', 'À demain !') is not null, 'the coach sends a reminder by hand');
+select t_expect(format($$select public.send_manual_reminder(%L, 'encore')$$, :'bk'), 'rate_limited');
+-- moving the session: another open slot of the coach, and the plan follows
+select starts_at as moved_to from open_slots('00000000-0000-0000-0000-00000000000c', 60, current_date + 4, current_date + 4) order by 1 limit 1 \gset
+select t_expect(format($$select public.reschedule_booking(%L, %L::timestamptz + interval '7 minutes')$$, :'bk', :'moved_to'), 'slot_unavailable');
+select starts_at as before_move from bookings where id = :'bk' \gset
+select public.reschedule_booking(:'bk', :'moved_to');
+select t_true((select starts_at from bookings where id = :'bk') = :'moved_to', 'the session is moved');
+select t_true((select count(*) from booking_reminders where booking_id = :'bk' and status = 'pending' and session_at = :'moved_to') = 1
+  and (select count(*) from booking_reminders where booking_id = :'bk' and status = 'pending') = 1, 'the old reminder is cancelled and a new one planned');
+select t_true((select read_at is not null from notifications where user_id = auth.uid() and kind = 'session_moved'), 'the coach keeps the move in their history');
+-- writing to a client: only someone who booked this coach
+select t_true(public.coach_open_conversation('00000000-0000-0000-0000-0000000000c1') = :'conv', 'the coach reopens the conversation with a client');
+select t_expect($$select public.coach_open_conversation('00000000-0000-0000-0000-0000000000c2')$$, 'forbidden');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000c1', false) \gset
+set role authenticated;
+select t_true((select count(*) from notifications where kind = 'booking_reminder' and data ->> 'message' = 'À demain !') = 1
+  and (select count(*) from notifications where kind = 'booking_moved') = 1, 'the client is told of the reminder and of the move');
+select t_true((select count(*) from booking_reminders) = 0 and (select count(*) from coach_reminder_settings) = 0, 'a client reads neither the plan nor the settings');
+select t_expect(format($$select public.reschedule_booking(%L, now())$$, :'bk'), 'not_found');
+select t_expect(format($$select public.send_manual_reminder(%L, 'x')$$, :'bk'), 'not_found');
+-- delivery: what is due is sent once
+reset role;
+update booking_reminders set due_at = now() - interval '1 minute' where booking_id = :'bk' and status = 'pending';
+select t_true(public.dispatch_app_reminders() = 1 and public.dispatch_app_reminders() = 0, 'a due reminder is sent once, never twice');
+select public.reschedule_booking(:'bk', :'before_move') from (select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000000c', false)) s;
+select t_true((select count(*) from booking_reminders where booking_id = :'bk' and status = 'pending' and session_at = :'before_move') = 1, 'moved back: planned again for the first time');
+set role authenticated;
+update coach_reminder_settings set enabled = false where coach_id = auth.uid();
+select t_true((select count(*) from booking_reminders where booking_id = :'bk' and status = 'pending') = 0, 'reminders off: nothing left planned');
+
 -- ===== hour blocks (BoldUP Pro): an hour the coach closes is no longer offered, nor bookable
 select starts_at as blk from open_slots('00000000-0000-0000-0000-00000000000c', 60, current_date + 3, current_date + 3) order by 1 limit 1 \gset
 insert into availability_blocks (coach_id, starts_at, ends_at) values (auth.uid(), :'blk', :'blk'::timestamptz + interval '1 hour');
@@ -329,4 +380,67 @@ reset role;
 select t_true((select count(*) from open_slots('00000000-0000-0000-0000-00000000000c', 60, current_date, current_date + 7)) = 0, 'no slots for a non-approved coach');
 -- DST: 09:00 local stays 09:00 local on both sides of the March 2027 change
 select t_true((select bool_and(extract(hour from (('2027-03-27'::date + n) + time '09:00') at time zone 'Europe/Paris' at time zone 'Europe/Paris') = 9) from generate_series(0, 2) n), 'local opening hour is stable across daylight saving');
+
+-- ===== spot reviews and SAP badge (self-contained: its own place and people)
+reset role; select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', '', false) \gset
+insert into auth.users (id, email, raw_user_meta_data) values
+  ('00000000-0000-0000-0000-00000000f001', 'rev-a@t.test', '{"full_name":"Awa Reviewer"}'),
+  ('00000000-0000-0000-0000-00000000f002', 'rev-b@t.test', '{"full_name":"Bruno Reader"}'),
+  ('00000000-0000-0000-0000-00000000f003', 'rev-admin@t.test', '{"full_name":"Rev Admin"}');
+update profiles set role = 'admin' where id = '00000000-0000-0000-0000-00000000f003';
+insert into venues (id, slug, name, category, lat, lng, is_published) values
+  ('00000000-0000-0000-0000-00000000f0a1', 'rev-spot', 'Spot', 'street_workout', 48.79, 2.45, true),
+  ('00000000-0000-0000-0000-00000000f0a2', 'rev-gym', 'Gym', 'gym', 48.79, 2.45, true);
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f001', false), set_config('request.jwt.claim.role', 'authenticated', false) \gset
+set role authenticated;
+select t_expect($$select public.save_spot_review('00000000-0000-0000-0000-00000000f0a2', 5, 'x')$$, 'not_found');
+select t_expect($$select public.save_spot_review('00000000-0000-0000-0000-00000000f0a1', 6, 'x')$$, 'check constraint');
+select t_expect($$select public.save_spot_review('00000000-0000-0000-0000-00000000f0a1', 5, 'x', array['00000000-0000-0000-0000-00000000f002/a.jpg'])$$, 'forbidden');
+select t_expect($$insert into public.spot_reviews (venue_id, author_id, rating) values ('00000000-0000-0000-0000-00000000f0a1', auth.uid(), 5)$$, 'permission denied');
+select public.save_spot_review('00000000-0000-0000-0000-00000000f0a1', 4, ' Propre ', array[auth.uid() || '/a.jpg']) as rev \gset
+select t_true((select body = 'Propre' and is_mine and author_name = 'Awa' and not edited from spot_reviews_public where id = :'rev'), 'a review is public under a first name');
+select t_true(public.save_spot_review('00000000-0000-0000-0000-00000000f0a1', 5, 'Top') = :'rev', 'one review per person and spot: the second replaces the first');
+select t_true((select average = 5 and total = 1 from spot_ratings where venue_id = '00000000-0000-0000-0000-00000000f0a1'), 'the average follows');
+select t_expect(format($$select public.report_spot_review(%L, 'spam')$$, :'rev'), 'forbidden');
+select t_expect(format($$select public.admin_moderate_review(%L, 'hide')$$, :'rev'), 'forbidden');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f002', false) \gset
+set role authenticated;
+select t_true((select not is_mine from spot_reviews_public where id = :'rev') and (select count(*) from spot_reviews) = 0, 'others read the public view only, never the account');
+select t_expect(format($$select public.delete_spot_review(%L)$$, :'rev'), 'not_found');
+select t_expect(format($$select public.report_spot_review(%L, 'nonsense')$$, :'rev'), 'check constraint');
+select public.report_spot_review(:'rev', 'spam', 'pub');
+select public.report_spot_review(:'rev', 'other');
+select t_true((select count(*) from spot_review_reports) = 0, 'a reporter cannot read the reports');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f003', false) \gset
+set role authenticated;
+select t_true((select count(*) from spot_review_reports where review_id = :'rev' and resolved_at is null) = 1, 'the administrator sees one report per person');
+select t_true((select count(*) from notifications where user_id = auth.uid() and kind = 'review_reported') = 1, 'and one notification');
+select t_expect(format($$select public.admin_moderate_review(%L, 'burn')$$, :'rev'), 'invalid_decision');
+select public.admin_moderate_review(:'rev', 'dismiss');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f002', false) \gset
+set role authenticated;
+select public.report_spot_review(:'rev', 'offensive');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f003', false) \gset
+set role authenticated;
+select t_true((select reason = 'offensive' from spot_review_reports where review_id = :'rev' and resolved_at is null), 'a closed report can be opened again');
+select public.admin_moderate_review(:'rev', 'hide');
+select t_true((select count(*) from spot_reviews_public where id = :'rev') = 0 and (select count(*) from spot_ratings where venue_id = '00000000-0000-0000-0000-00000000f0a1') = 0, 'a hidden review leaves the page and the average');
+select t_true((select count(*) from audit_logs where entity_id = :'rev' and action in ('review_hide', 'review_dismiss')) = 2, 'moderation is audited');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f001', false) \gset
+set role authenticated;
+select public.save_spot_review('00000000-0000-0000-0000-00000000f0a1', 5, 'Encore', array[auth.uid() || '/b.jpg']);
+select t_true(public.delete_spot_review(:'rev') = array[auth.uid() || '/b.jpg'], 'deleting gives back the photos to remove');
+select t_true((select status = 'hidden' and body = '' and photos = '{}' from spot_reviews where id = :'rev'), 'a hidden review is emptied, not freed for a new one');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f003', false) \gset
+set role authenticated;
+select public.admin_moderate_review(:'rev', 'publish');
+reset role; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-00000000f001', false) \gset
+set role authenticated;
+select public.delete_spot_review(:'rev');
+select t_true((select count(*) from spot_reviews where id = :'rev') = 0, 'a published review is really deleted');
+reset role; select set_config('request.jwt.claim.sub', '', false), set_config('request.jwt.claim.role', 'anon', false) \gset
+set role anon;
+select t_expect($$select public.save_spot_review('00000000-0000-0000-0000-00000000f0a1', 5, 'x')$$, 'permission denied');
+select t_expect($$select count(*) from public.spot_reviews$$, 'permission denied');
+reset role; select set_config('request.jwt.claim.role', '', false) \gset
 \echo ALL DATABASE TESTS PASSED

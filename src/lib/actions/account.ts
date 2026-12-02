@@ -24,6 +24,9 @@ const accountSchema = z.object({
     .transform((value) => value || null),
   city: optional(80),
   postal_code: optional(10),
+  address: optional(200),
+  lat: z.union([z.literal("").transform(() => null), z.coerce.number().min(-90).max(90)]),
+  lng: z.union([z.literal("").transform(() => null), z.coerce.number().min(-180).max(180)]),
   favorite_sports: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(10),
   level: z.union([z.literal(""), z.enum(LEVELS)]).transform((value) => value || null),
   goal: optional(300),
@@ -36,11 +39,15 @@ export async function saveAccountAction(_prev: FormState, formData: FormData): P
     phone: formData.get("phone") ?? "",
     city: formData.get("city") ?? "",
     postal_code: formData.get("postal_code") ?? "",
+    address: formData.get("address") ?? "",
+    lat: formData.get("lat") ?? "",
+    lng: formData.get("lng") ?? "",
     favorite_sports: formData.getAll("favorite_sports"),
     level: formData.get("level") ?? "",
     goal: formData.get("goal") ?? "",
   });
   if (!parsed.success) return { error: "invalid_input" };
+  if (parsed.data.lat === null || parsed.data.lng === null) parsed.data.lat = parsed.data.lng = null;
   const supabase = await createClient();
   const { data: claims } = await supabase.auth.getClaims();
   const userId = claims?.claims?.sub;

@@ -1,7 +1,7 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Globe, Heart, Navigation, Phone, ShieldCheck, Tag, Ticket, X } from "lucide-react";
+import { Globe, Navigation, Phone, ShieldCheck, Star, Tag, Ticket, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { EventIcon, PlaceIcon } from "@/components/brand/kind-icon";
 import { CoachPortrait } from "@/components/coach/coach-portrait";
@@ -170,6 +170,13 @@ export function PreviewEssentials({ item, today, titleId, className }: { item: P
                 <span className="truncate">{item.place.partnerOffer}</span>
               </Fact>
             ) : null}
+            {item.place.rating && item.place.rating.total > 0 ? (
+              <Fact>
+                <Star size={12} aria-hidden className="shrink-0 fill-volt text-volt" />
+                <span className="tabular">{new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(item.place.rating.average)}</span>
+                <span className="text-muted">({item.place.rating.total})</span>
+              </Fact>
+            ) : null}
             {item.place.isFree ? <Fact>{m.free}</Fact> : null}
             {item.place.alwaysOpen ? <Fact>{m.alwaysOpen}</Fact> : null}
             {item.place.category === "street_workout" ? <Fact>{m.outdoor}</Fact> : null}
@@ -205,13 +212,10 @@ const iconButton = "press inline-flex h-11 w-11 shrink-0 items-center justify-ce
  */
 export function PreviewActions({
   item,
-  favorite,
   offer,
   className,
 }: {
   item: PreviewItem;
-  /** Shown for coaches when the visitor is signed in. */
-  favorite?: { active: boolean; pending?: boolean; toggle: () => void } | null;
   /** For an online shop: shows or hides its (demonstration) code. */
   offer?: { open: boolean; toggle: () => void } | null;
   className?: string;
@@ -239,20 +243,6 @@ export function PreviewActions({
         <ButtonLink href={`/coach/${item.coach.slug}`} variant="secondary" className="min-w-0 flex-1 !px-3">
           {m.viewProfile}
         </ButtonLink>
-        {favorite ? (
-          <button
-            type="button"
-            onClick={favorite.toggle}
-            disabled={favorite.pending}
-            aria-pressed={favorite.active}
-            aria-label={favorite.active ? m.favoriteRemove : m.favoriteAdd}
-            title={favorite.active ? m.favoriteRemove : m.favoriteAdd}
-            className={clsx(iconButton, favorite.active && "!border-volt !text-volt")}
-            data-testid="map-favorite"
-          >
-            <Heart size={18} aria-hidden className={clsx("transition-transform duration-300 ease-spring", favorite.active && "scale-110 fill-volt")} />
-          </button>
-        ) : null}
       </div>
     );
   }

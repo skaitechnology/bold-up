@@ -1,29 +1,27 @@
 "use client";
 
-import { clsx } from "clsx";
-import { CalendarDays, Clock, Globe, MapPin, Phone, Signal, Ticket, X } from "lucide-react";
+import { Clock, Globe, Handshake, MapPin, Phone, Route, Star, Ticket, X } from "lucide-react";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { EventIcon, PlaceIcon } from "@/components/brand/kind-icon";
-import { CoachPortrait } from "@/components/coach/coach-portrait";
+import Link from "next/link";
+import { PlaceIcon } from "@/components/brand/kind-icon";
 import { DemoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { demoCodeMatrix, demoOfferCode, type OnlineShop } from "@/lib/demo/partners";
-import { isPlaceFeature } from "@/lib/domain";
+import { isPlaceFeature, placeHref } from "@/lib/domain";
 import { monogram } from "@/lib/explore";
-import { formatDateKey, formatPrice } from "@/lib/format";
+import { formatDistance } from "@/lib/format";
 import { useI18n } from "@/lib/i18n/client";
 import { mediaUrl } from "@/lib/media";
-import type { EventCard } from "@/lib/search";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { PreviewActions, PreviewEssentials, previewId, type PreviewItem } from "./map-preview";
-import type { MapCoach, MapPlace } from "./markers";
+import type { MapPlace } from "./markers";
 import { expandProgress, measureSnaps, releaseVelocity, resolveSnap, rubberBand, type SheetSnap, type SnapHeights } from "./sheet-snap";
 
 // ---------------------------------------------------------------- the full card, by kind
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-t border-line py-5">
+    <section className="border-t border-line py-5 first:border-t-0 first:pt-0">
       <h3 className="eyebrow text-faint">{title}</h3>
       <div className="mt-3">{children}</div>
     </section>
@@ -116,8 +114,11 @@ function OnlineDetails({ shop, offerOpen, onOffer }: { shop: OnlineShop; offerOp
   );
 }
 
-function PlaceDetails({ place, sportName }: { place: MapPlace; sportName: (slug: string) => string }) {
-  const { t } = useI18n();
+/** Where distances are measured from: the visitor's own position, or the town they searched. */
+export type DistanceFrom = { me: boolean; name: string };
+
+function PlaceDetails({ place, sportName, from }: { place: MapPlace; sportName: (slug: string) => string; from: DistanceFrom | null }) {
+  const { t, locale } = useI18n();
   const m = t.map.sheet;
   const photo = mediaUrl(place.photoPath, "venue-media");
   const address = [place.address, [place.postalCode, place.city].filter(Boolean).join(" ")].filter(Boolean).join(", ");
@@ -125,10 +126,11 @@ function PlaceDetails({ place, sportName }: { place: MapPlace; sportName: (slug:
   const site = place.website?.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
   return (
     <>
-      <div className={clsx("space-y-3", (photo || place.partner) && "pb-5")}>
+      {photo || place.partner ? (
+      <div className="space-y-3 pb-5">
         {photo ? (
           <div className="h-40 overflow-hidden rounded-[22px] bg-sand">
-            <img src={photo} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover brightness-75 grayscale" />
+            <img src={photo} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover grayscale" />
           </div>
         ) : place.partner ? (
           <div className="bg-night relative flex h-28 items-end overflow-hidden rounded-[22px] p-4 ring-1 ring-inset ring-line">
@@ -143,6 +145,7 @@ function PlaceDetails({ place, sportName }: { place: MapPlace; sportName: (slug:
         ) : null}
         {place.partner && place.partnerOffer ? <OfferCard key={place.id} offer={place.partnerOffer} seed={place.slug} /> : null}
       </div>
+      ) : null}
 
       {place.description ? (
         <Section title={m.about}>
@@ -150,34 +153,50 @@ function PlaceDetails({ place, sportName }: { place: MapPlace; sportName: (slug:
         </Section>
       ) : null}
 
-      {place.openingHours || address || place.phone || site ? (
-        <div className="border-t border-line py-2.5">
-          {place.openingHours ? (
-            <InfoRow icon={<Clock size={16} aria-hidden />} label={m.hours}>
-              {place.openingHours}
-            </InfoRow>
-          ) : null}
-          {address ? (
-            <InfoRow icon={<MapPin size={16} aria-hidden />} label={m.address}>
-              {address}
-            </InfoRow>
-          ) : null}
-          {place.phone ? (
-            <InfoRow icon={<Phone size={16} aria-hidden />} label={m.phone}>
-              <a href={`tel:${place.phone.replace(/[^\d+]/g, "")}`} className="tabular underline decoration-line2 underline-offset-4 hover:text-ink">
-                {place.phone}
-              </a>
-            </InfoRow>
-          ) : null}
-          {site && place.website ? (
-            <InfoRow icon={<Globe size={16} aria-hidden />} label={m.website}>
-              <a href={place.website} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-line2 underline-offset-4 hover:text-ink">
-                {site}
-              </a>
-            </InfoRow>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="border-t border-line py-2.5 first:border-t-0 first:pt-0">
+        {place.rating && place.rating.total > 0 ? (
+          <InfoRow icon={<Star size={16} aria-hidden />} label={m.rating}>
+            <Link href={placeHref(place)} className="tabular underline decoration-line2 underline-offset-4 hover:text-ink" data-testid="map-rating">
+              {m.ratingValue(new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(place.rating.average), place.rating.total)}
+            </Link>
+          </InfoRow>
+        ) : null}
+        <InfoRow icon={<PlaceIcon category={place.category} size={16} />} label={m.category}>
+          {t.common.venueCategories[place.category]}
+        </InfoRow>
+        <InfoRow icon={<Handshake size={16} aria-hidden />} label={m.status}>
+          {place.partner ? <span className="font-semibold text-volt">{m.partner}</span> : m.listed}
+        </InfoRow>
+        {place.distanceKm != null && from ? (
+          <InfoRow icon={<Route size={16} aria-hidden />} label={m.distance}>
+            {from.me ? m.fromYou(formatDistance(place.distanceKm, locale)) : m.fromTown(formatDistance(place.distanceKm, locale), from.name)}
+          </InfoRow>
+        ) : null}
+        {place.openingHours ? (
+          <InfoRow icon={<Clock size={16} aria-hidden />} label={m.hours}>
+            {place.openingHours}
+          </InfoRow>
+        ) : null}
+        {address ? (
+          <InfoRow icon={<MapPin size={16} aria-hidden />} label={m.address}>
+            {address}
+          </InfoRow>
+        ) : null}
+        {place.phone ? (
+          <InfoRow icon={<Phone size={16} aria-hidden />} label={m.phone}>
+            <a href={`tel:${place.phone.replace(/[^\d+]/g, "")}`} className="tabular underline decoration-line2 underline-offset-4 hover:text-ink">
+              {place.phone}
+            </a>
+          </InfoRow>
+        ) : null}
+        {site && place.website ? (
+          <InfoRow icon={<Globe size={16} aria-hidden />} label={m.website}>
+            <a href={place.website} target="_blank" rel="noopener noreferrer nofollow" className="underline decoration-line2 underline-offset-4 hover:text-ink">
+              {site}
+            </a>
+          </InfoRow>
+        ) : null}
+      </div>
 
       {place.sports.length ? (
         <Section title={m.sports}>
@@ -198,161 +217,20 @@ function PlaceDetails({ place, sportName }: { place: MapPlace; sportName: (slug:
   );
 }
 
-function Stat({ value, label }: { value: ReactNode; label: string }) {
-  return (
-    <div className="min-w-0 px-3 first:pl-0 last:pr-0">
-      <p className="stat truncate text-[24px] text-ink">{value}</p>
-      <p className="mt-1.5 truncate text-[11.5px] text-muted">{label}</p>
-    </div>
-  );
-}
-
-function CoachDetails({ coach }: { coach: MapCoach }) {
-  const { t, locale } = useI18n();
-  const m = t.map.sheet;
-  const where = [
-    coach.atHome ? t.common.locations.home : null,
-    coach.atGym ? t.common.locations.gym : null,
-    coach.outdoor ? t.common.locations.outdoor : null,
-    coach.online ? t.common.locations.online : null,
-    coach.atCompany ? m.atCompany : null,
-  ].filter((value): value is string => Boolean(value));
-  const priced = coach.minPriceCents != null && !coach.pricesHidden;
-  return (
-    <>
-      {coach.photoPath ? (
-        <div className="mb-5 h-44 overflow-hidden rounded-[22px] bg-sand">
-          <CoachPortrait photoPath={coach.photoPath} name={coach.displayName} className="grayscale" />
-        </div>
-      ) : null}
-
-      <div className="grid grid-cols-3 divide-x divide-line pb-5">
-        <Stat value={priced ? formatPrice(coach.minPriceCents!, locale) : "—"} label={priced ? `${m.priceFrom}, ${m.perSession}` : m.priceOnRequest} />
-        <Stat value={coach.yearsExperience != null ? m.years(coach.yearsExperience) : "—"} label={m.experience} />
-        <Stat value={coach.serviceRadiusKm != null ? `${coach.serviceRadiusKm} km` : "—"} label={m.radius} />
-      </div>
-
-      {coach.acceptingBookings != null ? (
-        <p className={clsx("flex items-center gap-2.5 border-t border-line py-4 text-[14px] font-medium", coach.acceptingBookings ? "text-volt" : "text-muted")}>
-          <Signal size={16} aria-hidden />
-          {coach.acceptingBookings ? m.accepting : m.notAccepting}
-        </p>
-      ) : null}
-
-      {coach.bio || coach.headline ? (
-        <Section title={m.about}>
-          <p className="text-[15px] font-medium leading-snug text-ink">{coach.headline}</p>
-          {coach.bio ? <p className="mt-2 line-clamp-6 whitespace-pre-line text-[14.5px] leading-relaxed text-ink2">{coach.bio}</p> : null}
-        </Section>
-      ) : null}
-
-      {where.length ? (
-        <Section title={m.sessions}>
-          <Tags items={where} />
-        </Section>
-      ) : null}
-
-      {coach.weekdays.length ? (
-        <Section title={m.days}>
-          <ul className="flex gap-1.5">
-            {[1, 2, 3, 4, 5, 6, 7].map((day) => {
-              const on = coach.weekdays.includes(day);
-              return (
-                <li
-                  key={day}
-                  aria-label={`${m.weekdayName(day)}${on ? "" : ` : ${m.dayOff}`}`}
-                  className={clsx("flex h-9 w-9 items-center justify-center rounded-full text-[12.5px] font-bold", on ? "bg-volt-soft text-volt ring-1 ring-inset ring-volt-line" : "bg-sand text-faint")}
-                >
-                  <span aria-hidden>{m.weekday(day)}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-      ) : null}
-
-      <Section title={m.area}>
-        {/* a coach may hide how far they travel: the town alone is shown then */}
-        <p className="text-[14.5px] text-ink2">
-          {coach.serviceRadiusKm == null ? (coach.city ?? "—") : coach.city ? m.areaValue(coach.city, coach.serviceRadiusKm) : `${coach.serviceRadiusKm} km`}
-        </p>
-        <p className="mt-1.5 text-[12.5px] leading-snug text-faint">{m.approx}</p>
-      </Section>
-
-      {coach.isDemo ? <Note>{m.demoCoach}</Note> : null}
-    </>
-  );
-}
-
-function EventDetails({ event }: { event: EventCard }) {
-  const { t, locale } = useI18n();
-  const m = t.map.sheet;
-  const year = event.startsOn.slice(0, 4);
-  const monthName = new Intl.DateTimeFormat(locale === "fr" ? "fr-FR" : "en-GB", { month: "long", timeZone: "UTC" }).format(new Date(`${event.startsOn}T12:00:00Z`));
-  return (
-    <>
-      <div className="bg-night relative mb-5 flex h-32 items-end justify-between overflow-hidden rounded-[22px] p-4 ring-1 ring-inset ring-line">
-        <div>
-          <p className="stat text-[56px] text-ink">{Number(event.startsOn.slice(8))}</p>
-          <p className="eyebrow mt-1.5 text-volt">
-            {monthName} {year}
-          </p>
-        </div>
-        <span className="text-white/15" aria-hidden>
-          <EventIcon kind={event.kind} size={72} />
-        </span>
-      </div>
-
-      {event.summary ? <p className="pb-5 text-[15px] leading-relaxed text-ink2">{event.summary}</p> : null}
-
-      <div className="border-t border-line py-2.5">
-        <InfoRow icon={<CalendarDays size={16} aria-hidden />} label={m.when}>
-          <span className="capitalize-first inline-block">{formatDateKey(event.startsOn, locale)}</span>
-          {event.endsOn && event.endsOn !== event.startsOn ? ` ${m.until(formatDateKey(event.endsOn, locale, "short"))}` : ""}
-          {event.startTime ? ` · ${event.startTime.replace(":", locale === "fr" ? " h " : ":")}` : ""}
-        </InfoRow>
-        {event.placeName || event.city ? (
-          <InfoRow icon={<MapPin size={16} aria-hidden />} label={m.where}>
-            {[event.placeName, event.city].filter(Boolean).join(", ")}
-          </InfoRow>
-        ) : null}
-        <InfoRow icon={<Signal size={16} aria-hidden />} label={m.level}>
-          {t.events.levels[event.level]}
-        </InfoRow>
-        {event.isFree || event.priceFromCents != null ? (
-          <InfoRow icon={<Ticket size={16} aria-hidden />} label={m.price}>
-            {event.isFree ? m.freeEntry : `${m.priceFrom} ${formatPrice(event.priceFromCents!, locale)}`}
-          </InfoRow>
-        ) : null}
-      </div>
-
-      {event.formats.length ? (
-        <Section title={m.formats}>
-          <Tags items={event.formats} />
-        </Section>
-      ) : null}
-
-      {event.isDemo ? <Note>{m.demoEvent}</Note> : null}
-    </>
-  );
-}
-
 // ---------------------------------------------------------------- the sheet
 
 type Props = {
-  item: PreviewItem;
+  item: Extract<PreviewItem, { type: "place" | "online" }>;
   /** False while the sheet plays its exit; `onExited` then tells the parent to unmount it. */
   open: boolean;
   onClose: () => void;
   onExited?: () => void;
   /** Tells the parent how much of the map the sheet covers, so the camera can keep the pin clear. */
   onSnap?: (snap: SheetSnap) => void;
-  /** Today in Paris, YYYY-MM-DD. */
-  today?: string;
+  /** What the distance of a place is measured from. Null: no distance. */
+  from?: DistanceFrom | null;
   /** Localised name of a discipline, from its slug. */
   sportName?: (slug: string) => string;
-  /** For coaches, when the visitor is signed in. */
-  favorite?: { active: boolean; pending?: boolean; toggle: () => void } | null;
 };
 
 /**
@@ -365,7 +243,7 @@ type Props = {
  * From tablet width up it is a side panel that shows the full card at once.
  * Escape closes it. It never takes the visitor away from the map on its own.
  */
-export function MapSheet({ item, open, onClose, onExited, onSnap, today, sportName = (slug) => slug, favorite }: Props) {
+export function MapSheet({ item, open, onClose, onExited, onSnap, from = null, sportName = (slug) => slug }: Props) {
   const { t } = useI18n();
   const m = t.map.sheet;
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -419,8 +297,8 @@ export function MapSheet({ item, open, onClose, onExited, onSnap, today, sportNa
       container: container.clientHeight,
       peekBlock: peekRef.current.offsetHeight,
       content: contentRef.current.offsetHeight,
-      // on a very short screen the full card may take all the height there is
-      topGap: container.clientHeight < 480 ? 8 : 56,
+      // part of the map always stays in sight; on a very short screen the full card may take all the height there is
+      topGap: container.clientHeight < 480 ? 8 : Math.round(container.clientHeight * 0.24),
     });
     root.style.height = `${heights.current.full}px`;
   }, []);
@@ -640,7 +518,7 @@ export function MapSheet({ item, open, onClose, onExited, onSnap, today, sportNa
           onClick={onGripClick}
         >
           <button type="button" className="bu-sheet-handle" aria-expanded={full} aria-label={full ? m.collapse : m.expand} title={full ? m.collapse : m.expand} />
-          <PreviewEssentials key={id} item={item} today={today} titleId={titleId} className="animate-fade px-5 pr-14 md:pt-5" />
+          <PreviewEssentials key={id} item={item} titleId={titleId} className="animate-fade px-5 pr-14 md:pt-5" />
           <button
             type="button"
             onClick={close}
@@ -652,20 +530,15 @@ export function MapSheet({ item, open, onClose, onExited, onSnap, today, sportNa
           </button>
           <PreviewActions
             item={item}
-            favorite={item.type === "coach" ? favorite : null}
             offer={item.type === "online" ? { open: offerOpen, toggle: toggleOffer } : null}
-            className="px-5 pb-6 pt-4 md:pb-5"
+            className="px-5 pb-10 pt-4 md:pb-5"
           />
         </div>
         <div ref={bodyRef} className="bu-sheet-body">
           <div ref={contentRef} className="px-5 pb-7 pt-5">
             <div key={id} className="animate-fade">
-              {item.type === "coach" ? (
-                <CoachDetails coach={item.coach} />
-              ) : item.type === "place" ? (
-                <PlaceDetails place={item.place} sportName={sportName} />
-              ) : item.type === "event" ? (
-                <EventDetails event={item.event} />
+              {item.type === "place" ? (
+                <PlaceDetails place={item.place} sportName={sportName} from={from} />
               ) : (
                 <OnlineDetails shop={item.shop} offerOpen={offerOpen} onOffer={toggleOffer} />
               )}

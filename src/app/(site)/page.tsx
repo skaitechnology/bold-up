@@ -1,244 +1,94 @@
 import Link from "next/link";
-import { clsx } from "clsx";
-import { ArrowRight, ArrowUpRight, Check } from "lucide-react";
+import { ArrowRight, Check, ShieldCheck } from "lucide-react";
 import { LogoMark } from "@/components/brand/logo";
 import { CoachCard } from "@/components/coach/coach-card";
 import { HomeEvents } from "@/components/events/home-events";
 import { HomeDay } from "@/components/site/home-day";
-import { HomeFinder, type FinderSport } from "@/components/site/home-finder";
-import { HomeMapTeaser } from "@/components/site/home-map-teaser";
-import { HomePlaces, type HomePlace, type HomePlaceGroup } from "@/components/site/home-places";
+import { HomeSearchBar } from "@/components/site/home-search-bar";
 import { SiteFooter } from "@/components/site/site-footer";
-import { ButtonLink, buttonClass } from "@/components/ui/button";
+import { buttonClass } from "@/components/ui/button";
+import { Carousel } from "@/components/ui/carousel";
 import { getSessionUser } from "@/lib/auth/session";
-import { weekdayOf } from "@/lib/calendar";
-import { getFavoriteCoachIds, listPublicCoaches, listSports } from "@/lib/data/coaches";
+import { getFavoriteCoachIds, listPublicCoaches } from "@/lib/data/coaches";
 import { listPublicEvents } from "@/lib/data/events";
-import { listPublicVenues } from "@/lib/data/venues";
-import { demoToday, demoWeather } from "@/lib/demo/activity";
-import { mapHref } from "@/lib/explore";
+import { getOwnPlace } from "@/lib/data/place";
+import { demoToday } from "@/lib/demo/activity";
 import { formatDateKey, parisDateKey } from "@/lib/format";
 import { getI18n } from "@/lib/i18n/server";
-import { searchCoaches, searchEvents, searchVenues, type VenueCard } from "@/lib/search";
-import { DEFAULT_SEARCH_PLACE } from "@/lib/search-params";
+import { searchCoaches, searchEvents } from "@/lib/search";
+import { buildSearchUrl, DEFAULT_SEARCH_PLACE } from "@/lib/search-params";
 
-/** How far around the default town the home page looks for places. */
-const NEARBY_KM = 15;
-/** Rows shown per kind of place (the featured partner comes on top of them). */
-const PLACE_ROWS = 6;
-/** Partners leading « Tout »: first, but not to the point of hiding every other place. */
-const LEADING_PARTNERS = 3;
-
-// `partnerOffer` and `brandInitials` reach the card type with the map work; until then they are simply absent.
-type VenueExtras = { partnerOffer?: string | null; brandInitials?: string | null };
-
-function toHomePlace(venue: VenueCard): HomePlace {
-  const extras = venue as VenueCard & VenueExtras;
-  return {
-    id: venue.id,
-    slug: venue.slug,
-    name: venue.name,
-    category: venue.category,
-    city: venue.city,
-    distanceKm: venue.distanceKm,
-    partner: venue.partner === true,
-    offer: extras.partnerOffer?.trim() || null,
-    monogram: extras.brandInitials?.trim() || null,
-    isDemo: venue.isDemo,
-    photoPath: venue.photoPath,
-  };
-}
-
-/** One of each kind in turn, nearest first: « Tout » must not be six gyms in a row. */
-function interleave<T>(lists: T[][], limit: number): T[] {
-  const out: T[] = [];
-  for (let index = 0; out.length < limit && lists.some((list) => index < list.length); index += 1) {
-    for (const list of lists) if (index < list.length && out.length < limit) out.push(list[index]!);
-  }
-  return out;
-}
+/** Cards in the carousel: enough to swipe, the rest is one tap away. */
+const COACHES = 10;
 
 export default async function HomePage() {
-  const [{ t, locale }, user, sports, allCoaches, allVenues, allEvents] = await Promise.all([
-    getI18n(),
-    getSessionUser(),
-    listSports(),
-    listPublicCoaches(),
-    listPublicVenues(),
-    listPublicEvents(),
-  ]);
+  const [{ t, locale }, user, own, allCoaches, allEvents] = await Promise.all([getI18n(), getSessionUser(), getOwnPlace(), listPublicCoaches(), listPublicEvents()]);
   const a = t.athlete.home;
-  const nav = t.common.nav;
-  const place = DEFAULT_SEARCH_PLACE;
-  const todayKey = parisDateKey(new Date());
-
+  const h = t.search.home;
+  const place = own ?? DEFAULT_SEARCH_PLACE;
+  const today = parisDateKey(new Date());
   const coaches = searchCoaches(allCoaches, { center: place });
-  const events = searchEvents(allEvents, { center: place, today: todayKey });
+  const events = searchEvents(allEvents, { center: place, today, sort: "distance" });
   const favorites = user ? await getFavoriteCoachIds(user.id) : [];
   const coachHref = user?.role === "coach" ? "/pro" : user ? "/devenir-coach" : "/inscription?role=coach";
-  const finderSports: FinderSport[] = sports.map((sport) => ({
-    id: sport.id,
-    slug: sport.slug,
-    name_fr: sport.name_fr,
-    name_en: sport.name_en,
-    icon: sport.icon,
-    group_key: (sport as { group_key?: string | null }).group_key ?? null,
-  }));
-
-  // local recommendations: partners first (searchVenues sorts them so), then the nearest
-  const nearby = searchVenues(allVenues, { center: place, radiusKm: NEARBY_KM });
-  const byKind = {
-    gyms: nearby.filter((venue) => venue.category !== "club" && venue.category !== "street_workout" && venue.category !== "shop"),
-    clubs: nearby.filter((venue) => venue.category === "club"),
-    spots: nearby.filter((venue) => venue.category === "street_workout"),
-    shops: nearby.filter((venue) => venue.category === "shop"),
-  };
-  const partners = nearby.filter((venue) => venue.partner);
-  const leading = partners.slice(0, LEADING_PARTNERS);
-  const mixed = [...leading, ...interleave([byKind.gyms, byKind.clubs, byKind.spots, byKind.shops].map((list) => list.filter((venue) => !venue.partner)), PLACE_ROWS + 1 - leading.length)];
-  const group = (key: HomePlaceGroup["key"], list: VenueCard[], href: string, shown: VenueCard[] = list): HomePlaceGroup => ({
-    key,
-    count: list.length,
-    items: shown.slice(0, PLACE_ROWS + 1).map(toHomePlace),
-    href,
-  });
-  const placeGroups = [
-    group("all", nearby, "/carte", mixed),
-    group("partners", partners, mapHref({ partners: true })),
-    group("gyms", byKind.gyms, "/salles"),
-    group("clubs", byKind.clubs, "/clubs"),
-    group("spots", byKind.spots, "/street-workout"),
-    group("shops", byKind.shops, mapHref({ layer: "shops" })),
-  ];
-
-  // what the map holds: its legend, and as many ways into it
-  const layers = [
-    { key: "coaches" as const, label: nav.coaches, count: coaches.length },
-    { key: "venues" as const, label: nav.venues, count: byKind.gyms.length },
-    { key: "clubs" as const, label: nav.clubs, count: byKind.clubs.length },
-    { key: "spots" as const, label: nav.streetWorkout, count: byKind.spots.length },
-    { key: "shops" as const, label: a.places.tabs.shops, count: byKind.shops.length },
-    { key: "events" as const, label: nav.events, count: events.length },
-  ];
+  const day = { day: demoToday(today), dateLabel: formatDateKey(today, locale, "short") };
 
   return (
     <>
-      {/* ------------------------------------------------------------ the day, and the one question */}
-      <section className="relative isolate overflow-hidden">
-        <img src="/demo/gym.jpg" alt="" fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover object-[70%_30%] opacity-[0.32] grayscale" />
-        <div aria-hidden className="absolute inset-0 -z-10 bg-gradient-to-b from-black/70 via-black/55 to-black" />
-        <div className="mx-auto max-w-[1320px] px-6 pb-12 pt-6 md:px-8 md:pb-20 md:pt-12 lg:pt-16">
-          <div className="animate-fade-up lg:hidden">
-            <HomeDay compact day={demoToday(todayKey)} weather={demoWeather(todayKey)} dateLabel={formatDateKey(todayKey, locale, "short")} />
+      {/* ------------------------------------------------------------ the one question */}
+      <section className="bg-night">
+        <div className="mx-auto grid max-w-[1080px] gap-12 px-6 pb-12 pt-12 md:px-8 md:pb-20 md:pt-20 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-center">
+          <div className="stagger min-w-0">
+            <p className="flex items-center gap-2 text-[13px] font-semibold text-ink2">
+              <ShieldCheck size={16} aria-hidden className="text-volt" />
+              {h.verified}
+            </p>
+            <h1 className="mt-5">
+              <span className="block text-[clamp(19px,5.3vw,34px)] font-medium tracking-tight text-ink2">{h.title}</span>{" "}
+              <span className="display mt-2 block text-[clamp(52px,15vw,96px)] leading-[0.95] text-ink">{h.where}</span>
+            </h1>
+            <div className="mt-8">
+              <HomeSearchBar />
+            </div>
           </div>
-          <div className="animate-fade-up mt-10 lg:mt-0" style={{ animationDelay: "80ms" }}>
-            <HomeFinder
-              sports={finderSports}
-              coaches={allCoaches}
-              todayWeekday={weekdayOf(todayKey)}
-              lead={`${a.lead} · ${t.explore.home.eyebrow}`}
-              aside={<HomeDay day={demoToday(todayKey)} weather={demoWeather(todayKey)} dateLabel={formatDateKey(todayKey, locale, "short")} />}
-            />
-          </div>
+          <HomeDay compact className="lg:hidden" {...day} />
+          <HomeDay className="hidden lg:block" {...day} />
         </div>
-      </section>
-
-      {/* ------------------------------------------------------------ events, right under the search */}
-      <HomeEvents events={events} t={t} locale={locale} />
-
-      {/* ------------------------------------------------------------ local recommendations, partners first */}
-      <section aria-labelledby="home-places-title" className="mx-auto max-w-[1320px] px-6 py-14 md:px-8 md:py-20" data-testid="home-places">
-        <p className="eyebrow text-muted">{a.places.eyebrow}</p>
-        <h2 id="home-places-title" className="display mt-3 text-[34px] text-ink md:text-[48px]">
-          {a.places.title}
-        </h2>
-        <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">{a.places.text}</p>
-        <HomePlaces groups={placeGroups} />
       </section>
 
       {/* ------------------------------------------------------------ coaches nearby */}
-      <section aria-labelledby="home-coaches-title" className="border-t border-line">
-        <div className="mx-auto max-w-[1320px] px-6 py-14 md:px-8 md:py-20">
-          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-            <div className="min-w-0">
-              <p className="eyebrow text-muted">{a.coaches.eyebrow}</p>
-              <h2 id="home-coaches-title" className="display mt-3 text-[34px] text-ink md:text-[48px]">
-                {a.coaches.title(place.name)}
+      <section aria-labelledby="home-coaches-title" className="overflow-hidden border-y border-line" data-testid="home-coaches">
+        <div className="mx-auto max-w-[1080px] px-6 py-10 md:px-8 md:py-14">
+          <div className="mb-6 flex items-end justify-between gap-4">
+            <div>
+              <h2 id="home-coaches-title" className="display text-[28px] text-ink md:text-[44px]">
+                {h.nearby}
               </h2>
-              <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-muted">{a.coaches.text}</p>
+              <p className="mt-2 text-[14px] text-muted">{h.nearbyOf(place.name)}</p>
             </div>
-            {/* a wrapper decides the breakpoint: the button's own display class would win over `hidden` */}
-            <div className="hidden shrink-0 md:block">
-              <ButtonLink href="/coachs" variant="secondary" iconRight={ArrowRight}>
-                {a.coaches.seeAll}
-              </ButtonLink>
-            </div>
+            <Link href={buildSearchUrl({ kind: "coaches", place })} className="press group inline-flex h-11 shrink-0 items-center gap-2 text-[14px] font-semibold text-ink">
+              {h.seeAll}
+              <ArrowRight size={16} aria-hidden className="transition-transform duration-200 group-hover:translate-x-1" />
+            </Link>
           </div>
           {coaches.length === 0 ? (
-            <p className="mt-8 border-y border-line py-10 text-[15px] text-muted">{a.coaches.empty}</p>
+            <p className="border-y border-line py-10 text-[15px] text-muted">{a.coaches.empty}</p>
           ) : (
-            <ul className="no-scrollbar stagger -mx-6 mt-8 flex snap-x snap-mandatory scroll-px-6 gap-4 overflow-x-auto px-6 pb-2 md:mx-0 md:grid md:grid-cols-2 md:gap-x-5 md:gap-y-9 md:overflow-visible md:px-0 md:pb-0 lg:grid-cols-4">
-              {coaches.slice(0, 6).map((coach, index) => (
-                <li key={coach.id} className={clsx("w-[70vw] max-w-[290px] shrink-0 snap-start md:w-auto md:max-w-none", index >= 4 && "md:hidden")}>
+            <Carousel previous={h.previous} next={h.next}>
+              {coaches.slice(0, COACHES).map((coach, index) => (
+                <li key={coach.id} className="w-[58vw] max-w-[224px] shrink-0 snap-start">
                   <CoachCard coach={coach} t={t} locale={locale} favorite={favorites.includes(coach.id)} signedIn={Boolean(user)} eager={index < 2} />
                 </li>
               ))}
-            </ul>
+            </Carousel>
           )}
-          <ul className="mt-8 flex flex-wrap gap-x-7 gap-y-2 text-[13.5px] text-ink2">
-            {[a.coaches.checks.card, a.coaches.checks.insurance, a.coaches.checks.human].map((text) => (
-              <li key={text} className="flex items-center gap-2">
-                <Check size={15} aria-hidden className="text-volt" />
-                {text}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-6 md:hidden">
-            <ButtonLink href="/coachs" variant="secondary" block iconRight={ArrowRight}>
-              {a.coaches.seeAll}
-            </ButtonLink>
-          </div>
         </div>
       </section>
 
-      {/* ------------------------------------------------------------ the map: a window onto it */}
-      <section aria-labelledby="home-map-title" className="relative isolate overflow-hidden border-y border-line" data-testid="home-map">
-        <div className="relative h-[560px] md:h-[620px]">
-          <HomeMapTeaser center={place} coaches={coaches} venues={nearby} events={events} />
-          {/* black holds under the headline, clears over the pins, and returns under the buttons */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,var(--color-base)_0%,var(--color-base)_27%,transparent_42%,transparent_58%,var(--color-base)_73%)] md:bg-[linear-gradient(to_right,var(--color-base)_0%,rgb(0_0_0/0.82)_34%,transparent_62%)]" />
-          <Link href="/carte" aria-label={a.map.cta} tabIndex={-1} className="absolute inset-0" />
-          <div className="pointer-events-none relative mx-auto flex h-full max-w-[1320px] flex-col justify-between px-6 py-12 md:px-8 md:py-16">
-            <div>
-              <p className="eyebrow text-muted">{a.map.eyebrow}</p>
-              <h2 id="home-map-title" className="display mt-3 max-w-[14ch] text-[38px] text-ink md:text-[64px]">
-                {a.map.title}
-              </h2>
-              <p className="mt-4 hidden max-w-md text-[15px] leading-relaxed text-ink2 md:block">{a.map.text}</p>
-            </div>
-            <div className="pointer-events-auto">
-              <ul className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 md:mx-0 md:flex-wrap md:px-0" aria-label={a.map.legend}>
-                {layers
-                  .filter((layer) => layer.count > 0)
-                  .map((layer) => (
-                    <li key={layer.key} className="shrink-0">
-                      <Link href={mapHref({ layer: layer.key })} className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 bg-base/70 px-4 text-[13.5px] font-medium text-ink2 backdrop-blur hover:border-ink">
-                        {layer.label}
-                        <span className="tabular text-[12px] text-faint">{layer.count}</span>
-                      </Link>
-                    </li>
-                  ))}
-              </ul>
-              <ButtonLink href="/carte" size="lg" variant="inverse" iconRight={ArrowUpRight} className="mt-5 max-md:w-full" data-testid="home-map-cta">
-                {a.map.cta}
-              </ButtonLink>
-            </div>
-          </div>
-        </div>
-      </section>
+      <HomeEvents events={events} place={place} t={t} locale={locale} />
 
       {/* ------------------------------------------------------------ how it works */}
-      <section aria-labelledby="home-how-title" className="mx-auto max-w-[1320px] px-6 py-14 md:px-8 md:py-20">
+      <section aria-labelledby="home-how-title" className="mx-auto max-w-[1080px] px-6 py-14 md:px-8 md:py-20">
         <h2 id="home-how-title" className="display text-[34px] text-ink md:text-[48px]">
           {a.how.title}
         </h2>
@@ -258,7 +108,7 @@ export default async function HomePage() {
       </section>
 
       {/* ------------------------------------------------------------ BoldUP Pro: the invitation to coaches */}
-      <section aria-labelledby="home-pro-title" className="mx-auto max-w-[1320px] px-6 pb-16 md:px-8 md:pb-24" data-testid="home-pro">
+      <section aria-labelledby="home-pro-title" className="mx-auto max-w-[1080px] px-6 pb-16 md:px-8 md:pb-24" data-testid="home-pro">
         <div className="grid gap-10 rounded-[28px] bg-ink px-6 py-10 text-paper md:px-14 md:py-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
           <div>
             <p className="eyebrow flex items-center gap-2.5">

@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 import {
   ArrowUpRight,
   AtSign,
-  BadgePercent,
   BriefcaseBusiness,
   Car,
   Clock,
@@ -32,9 +31,10 @@ import { SportIcon } from "@/components/brand/sport-icon";
 import { CoachPortrait } from "@/components/coach/coach-portrait";
 import { FavoriteButton } from "@/components/coach/favorite-button";
 import { ShareButton } from "@/components/coach/share-button";
+import { TrustBadges } from "@/components/coach/trust-badges";
 import { AreaMap } from "@/components/map/area-map";
 import { SiteFooter } from "@/components/site/site-footer";
-import { Badge, DemoBadge, VerifiedBadge } from "@/components/ui/badge";
+import { Badge, DemoBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Notice } from "@/components/ui/misc";
 import { CountUp, Reveal } from "@/components/ui/motion";
@@ -208,7 +208,7 @@ export default async function CoachProfilePage({ params, searchParams }: PagePro
             <CoachPortrait photoPath={coach.photo_path} name={coach.display_name} eager className="brightness-[0.86]" />
           </div>
           {/* phones: the name is set over the foot of the photo */}
-          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black via-black/30 to-black/25 md:hidden" />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-base via-base/50 via-30% to-transparent md:hidden" />
           <div className="absolute right-4 top-4 flex items-center gap-2 md:right-5 md:top-5">
             {!isOwn ? <FavoriteButton coachId={coach.id} initial={favoriteIds.includes(coach.id)} signedIn={Boolean(user)} /> : null}
             <ShareButton url={`/coach/${coach.slug}`} title={c.shareTitle(coach.display_name)} variant="overlay" />
@@ -217,13 +217,9 @@ export default async function CoachProfilePage({ params, searchParams }: PagePro
 
         <div className="stagger relative z-10 -mt-[150px] px-6 md:order-1 md:mt-0 md:px-0 md:pb-6">
           <div className="flex flex-wrap items-center gap-2">
-            {isPublic ? <VerifiedBadge label={t.common.verifiedLong} /> : <Badge tone="warn">{t.common.verificationStatus[coach.verification_status]}</Badge>}
-            {coach.sap_approved ? (
-              <Badge tone="neutral" icon={BadgePercent} className="!bg-ink !text-paper" data-testid="sap-badge" title={c.sapHint}>
-                {c.sapBadge}
-              </Badge>
-            ) : null}
-            {coach.is_demo ? <DemoBadge label={t.common.demoProfile} className="!h-7 !px-2.5" /> : null}
+            <TrustBadges verified={isPublic} sap={coach.sap_approved} demo={coach.is_demo} verifiedLabel={t.common.verifiedLong} />
+            {isPublic ? null : <Badge tone="warn">{t.common.verificationStatus[coach.verification_status]}</Badge>}
+            {coach.is_demo ? <DemoBadge label={t.common.demoProfile} className="!h-7 bg-paper !px-2.5" /> : null}
           </div>
 
           <h1 className={`display mt-5 uppercase leading-[0.9] text-ink [overflow-wrap:anywhere] ${nameSize}`} data-testid="coach-name">
@@ -258,7 +254,7 @@ export default async function CoachProfilePage({ params, searchParams }: PagePro
             <ul className="mt-7 flex flex-wrap gap-2">
               {coach.sports.map((sport) => (
                 <li key={sport.id}>
-                  <Link href={`/coachs?sport=${sport.slug}`} className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 px-4 text-[13.5px] font-semibold text-ink hover:border-ink">
+                  <Link href={`/recherche?sport=${sport.slug}`} className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 px-4 text-[13.5px] font-semibold text-ink hover:border-ink">
                     <SportIcon icon={sport.icon} size={15} />
                     {localizedName(sport, locale)}
                   </Link>

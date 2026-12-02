@@ -1,39 +1,39 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Camera, Check, CheckCheck, ChevronRight, Eye, FileCheck2, GraduationCap, Info, Lock, ShieldCheck, Sparkles, Star } from "lucide-react";
+import { redirect } from "next/navigation";
+import { ArrowRight, Camera, Check, CheckCheck, ChevronRight, Eye, FileCheck2, GraduationCap, Info, Lock, MessageCircle, ShieldCheck, Star, TrendingUp, UsersRound, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { SportIcon } from "@/components/brand/sport-icon";
 import { CoachPortrait } from "@/components/coach/coach-portrait";
+import { ShareButton } from "@/components/coach/share-button";
 import { ContactRows, DeleteAccountRow, ExportRow, HelpRow, LanguageRow, LogoutRow, PasswordRow, PlannedRow } from "@/components/pro/account-settings";
 import { DeleteButton } from "@/components/pro/delete-button";
 import { DocumentUpload } from "@/components/pro/document-upload";
-import { MoneyBars } from "@/components/pro/money-bars";
 import { ParcoursForm } from "@/components/pro/parcours-form";
 import { flagsFromRow, parcoursFromRow, whereFromRow } from "@/components/pro/profile-draft";
-import { RevenueExplorer, type ExplorerDay } from "@/components/pro/revenue-explorer";
+import { CountPill } from "@/components/pro/pro-nav";
+import { ReminderSettings } from "@/components/pro/reminder-settings";
 import { ServicesEditor } from "@/components/pro/services-editor";
 import { readNotificationPrefs, readSocials } from "@/components/pro/settings";
 import { IdentityFields, NotificationPrefs, PackageForm, PolicyForm, SettingLine, SocialsBar, SocialsForm, ToggleSetting } from "@/components/pro/settings-controls";
-import { dailyFigures, explorerWindow, isCarriedOut, monthFigures, monthlyFigures, recentTransactions, type StatSession } from "@/components/pro/stats";
 import { WhereForm } from "@/components/pro/where-form";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ChoiceChip, Field, Input, Select, Textarea } from "@/components/ui/field";
-import { Avatar } from "@/components/ui/misc";
-import { CountUp, Meter } from "@/components/ui/motion";
-import { SegmentedControl } from "@/components/ui/segmented";
+import { ThemeChoice } from "@/components/ui/theme-toggle";
+import { isEmailConfigured } from "@/app/api/cron/reminders/email";
 import { addQualificationAction, deleteQualificationAction, saveCoachingAction, saveIdentityAction, setPricesShownAction, setSapDeclaredAction, setVisibilityAction } from "@/lib/actions/pro";
-import { requireCoach } from "@/lib/auth/session";
-import { listBookings } from "@/lib/data/bookings";
+import { requireActiveCoach } from "@/lib/auth/session";
 import { listSports } from "@/lib/data/coaches";
-import { getOwnAccount, getOwnCoach, listCoachDocuments, listDaysOff, listDocumentTypes } from "@/lib/data/pro";
-import { demoPayout } from "@/lib/demo/pro";
-import { FORMATS, LEVELS, QUALIFICATION_KINDS, arePricesHidden, coachPlan, documentNeedsAction, estimateNetCents, hasApprovedSap, type QualificationKind } from "@/lib/domain";
-import { addDaysToKey, formatDate, formatDateKey, formatPrice, formatTime, parisDateKey } from "@/lib/format";
+import { getOwnAccount, getOwnCoach, getReminderSettings, listCoachDocuments, listDocumentTypes } from "@/lib/data/pro";
+import { getShellData } from "@/lib/data/shell";
+import { FORMATS, LEVELS, QUALIFICATION_KINDS, arePricesHidden, coachPlan, documentNeedsAction, hasApprovedSap, type QualificationKind } from "@/lib/domain";
+import { siteUrl } from "@/lib/env";
+import { addDaysToKey, formatDate, formatPrice, parisDateKey } from "@/lib/format";
 import { localizedName } from "@/lib/i18n";
-import { intlLocale } from "@/lib/i18n/config";
 import { getI18n } from "@/lib/i18n/server";
+import { DEFAULT_REMINDER_OFFSETS, cleanOffsets } from "@/lib/reminders";
 import { DOCUMENT_TONES } from "@/lib/tones";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -61,20 +61,30 @@ function Sub({ id, title, text, children }: { id?: string; title: string; text?:
   );
 }
 
-const DOCUMENT_ROWS = ["identity", "diploma", "carte_pro", "insurance"];
+const DOCUMENT_ROWS = ["identity", "diploma", "carte_pro", "insurance", "registration"];
 
 export default async function ProProfilePage({ searchParams }: { searchParams: Promise<{ vue?: string }> }) {
-  const user = await requireCoach("/pro/profil");
-  const [params, { t, locale }, coach, documents] = await Promise.all([searchParams, getI18n(), getOwnCoach(user.id), listCoachDocuments(user.id)]);
+  const user = await requireActiveCoach("/pro/profil");
+  if ((await searchParams).vue === "revenus") redirect("/pro/revenus"); // links from before the revenue had its own page
+  const [{ t }, coach, documents, shell] = await Promise.all([getI18n(), getOwnCoach(user.id), listCoachDocuments(user.id), getShellData()]);
   if (!coach) return null;
   const s = t.pro.settings;
-  const view = params.vue === "revenus" ? "revenue" : "settings";
   const approved = coach.verification_status === "approved";
   const sapApproved = hasApprovedSap(documents);
   const sapDocument = documents.find((document) => document.type_code === "sap") ?? null;
   const socials = readSocials(coach.socials, coach.instagram);
-  const plan = coachPlan(coach.plan);
-  const todayKey = parisDateKey(new Date());
+  const publicUrl = `${siteUrl()}/coach/${coach.slug}`;
+  const d = t.pro.dashboard;
+  const status = coach.verification_status;
+  const statusCopy = approved ? (coach.is_published ? d.status.approved : d.status.hidden) : status === "draft" ? d.status.ready : d.status[status];
+  const systemNote = coach.review_note && coach.review_note in d.systemNotes ? d.systemNotes[coach.review_note as keyof typeof d.systemNotes] : coach.review_note;
+  const menu: { href: string; label: string; icon: LucideIcon; count?: number }[] = [
+    { href: "/pro/messages", label: s.menuItems.messages, icon: MessageCircle, count: shell.unreadMessages },
+    { href: "/pro/clients", label: s.menuItems.clients, icon: UsersRound },
+    { href: "/pro/revenus", label: s.menuItems.revenue, icon: TrendingUp },
+    { href: "/pro/documents", label: s.menuItems.documents, icon: FileCheck2, count: documents.filter((document) => documentNeedsAction(document.status)).length },
+    { href: "/pro/abonnement", label: s.menuItems.subscription, icon: Star },
+  ];
 
   return (
     <div>
@@ -129,22 +139,59 @@ export default async function ProProfilePage({ searchParams }: { searchParams: P
             {s.preview}
           </ButtonLink>
         </div>
-        <SegmentedControl
-          className="mt-6 w-full sm:w-[420px]"
-          label={s.tabsLabel}
-          value={view}
-          options={[
-            { value: "settings", label: s.tabSettings, href: "/pro/profil", testId: "tab-settings" },
-            { value: "revenue", label: s.tabRevenue, href: "/pro/profil?vue=revenus", testId: "tab-revenue" },
-          ]}
-        />
       </header>
 
-      {view === "settings" ? (
-        <SettingsView userId={user.id} />
-      ) : (
-        <RevenueView userId={user.id} todayKey={todayKey} planName={plan.name} planLine={`${formatPrice(plan.priceCents, locale)}${s.plan.perMonth} · ${plan.description[locale]}`} />
-      )}
+      {/* ------------------------------------------------ the state of the profile and its public address */}
+      <section className="mt-6 rounded-[24px] bg-sand p-5" data-testid="status-card" data-status={status}>
+        <div className="flex items-start gap-3.5">
+          <span className={coach.is_published && approved ? "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-volt text-black" : "flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink2"}>
+            <ShieldCheck size={19} aria-hidden />
+          </span>
+          <div className="min-w-0">
+            <h2 className="text-[16px] font-semibold leading-snug text-ink">{statusCopy.title}</h2>
+            {typeof statusCopy.text === "string" ? (
+              <p className="mt-0.5 text-[13.5px] leading-snug text-muted" data-testid="status-text">
+                {statusCopy.text}
+              </p>
+            ) : null}
+            {!approved && systemNote ? (
+              <p className="mt-2 text-[13.5px] leading-snug text-ink2" data-testid="review-note">
+                {systemNote}
+              </p>
+            ) : null}
+          </div>
+        </div>
+        {approved ? (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-line2 pt-4">
+            <p className="min-w-0 truncate text-[13px] tabular text-ink2" data-testid="public-url">
+              {publicUrl.replace(/^https?:\/\//, "")}
+            </p>
+            <ShareButton url={publicUrl} title={coach.display_name} variant="full" />
+          </div>
+        ) : (
+          <ButtonLink href="/pro/documents" size="sm" className="mt-4" iconRight={ArrowRight}>
+            {s.documents.manage}
+          </ButtonLink>
+        )}
+      </section>
+
+      {/* phones: what the side navigation lists on a computer */}
+      <nav aria-label={s.menu} className="mt-6 lg:hidden">
+        <ul className="divide-y divide-line border-y border-line">
+          {menu.map((item) => (
+            <li key={item.href}>
+              <Link href={item.href} className="press flex min-h-[56px] items-center gap-3.5" data-testid={`menu-${item.href.split("/").pop()}`}>
+                <item.icon size={19} strokeWidth={1.8} aria-hidden className="shrink-0 text-ink2" />
+                <span className="min-w-0 flex-1 text-[15.5px] font-medium text-ink">{item.label}</span>
+                <CountPill value={item.count ?? 0} />
+                <ChevronRight size={17} aria-hidden className="shrink-0 text-faint" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <SettingsView userId={user.id} />
     </div>
   );
 }
@@ -152,7 +199,15 @@ export default async function ProProfilePage({ searchParams }: { searchParams: P
 // ================================================================== Paramètres
 
 async function SettingsView({ userId }: { userId: string }) {
-  const [{ t, locale }, coach, sports, documents, types, account] = await Promise.all([getI18n(), getOwnCoach(userId), listSports(), listCoachDocuments(userId), listDocumentTypes(), getOwnAccount(userId)]);
+  const [{ t, locale }, coach, sports, documents, types, account, reminders] = await Promise.all([
+    getI18n(),
+    getOwnCoach(userId),
+    listSports(),
+    listCoachDocuments(userId),
+    listDocumentTypes(),
+    getOwnAccount(userId),
+    getReminderSettings(userId),
+  ]);
   if (!coach) return null;
   const s = t.pro.settings;
   const p = t.pro.profile;
@@ -177,6 +232,7 @@ async function SettingsView({ userId }: { userId: string }) {
     { id: "prestations", label: s.nav.prices },
     { id: "annulation", label: s.nav.policy },
     { id: "qualifications", label: s.nav.documents },
+    { id: "rappels", label: s.nav.reminders },
     { id: "compte", label: s.nav.account },
   ];
 
@@ -294,14 +350,10 @@ async function SettingsView({ userId }: { userId: string }) {
           </div>
         </Section>
 
-        {/* ------------------------------------------------ cancellation policy (real) and the imprint (demo) */}
+        {/* ------------------------------------------------ cancellation policy */}
         <Section id="annulation" title={s.policy.title} text={s.policy.text}>
           <PolicyForm freeHours={coach.cancel_free_hours} feePct={coach.cancel_fee_pct} />
           <p className="mt-4 max-w-2xl text-[13.5px] leading-relaxed text-muted">{s.policy.imprintNote}</p>
-          <p className="mt-3 flex max-w-2xl items-start gap-2.5 text-[12.5px] leading-relaxed text-muted">
-            <DemoBadge label={t.common.demo} className="mt-0.5 shrink-0" />
-            {s.policy.demoNote}
-          </p>
         </Section>
 
         {/* ------------------------------------------------ qualifications and documents, with their real statuses */}
@@ -470,6 +522,17 @@ async function SettingsView({ userId }: { userId: string }) {
           </Link>
         </Section>
 
+        {/* ------------------------------------------------ session reminders */}
+        <Section id="rappels" title={t.pro.reminders.settings.title} text={t.pro.reminders.settings.text}>
+          <ReminderSettings
+            enabled={reminders.settings?.enabled ?? false}
+            offsets={cleanOffsets(reminders.settings?.offsets_min ?? DEFAULT_REMINDER_OFFSETS)}
+            channels={reminders.settings?.channels ?? ["app"]}
+            planned={reminders.planned}
+            emailAvailable={isEmailConfigured()}
+          />
+        </Section>
+
         {/* ------------------------------------------------ the account */}
         <Section id="compte" title={s.account.title}>
           <div className="grid gap-x-14 gap-y-10 lg:grid-cols-2">
@@ -500,8 +563,12 @@ async function SettingsView({ userId }: { userId: string }) {
               </div>
             </Sub>
             <Sub title={s.account.language}>
-              <div className="border-y border-line">
+              <div className="divide-y divide-line border-y border-line">
                 <LanguageRow />
+                <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-faint">{s.account.themeApp}</span>
+                  <ThemeChoice />
+                </div>
               </div>
             </Sub>
             <Sub title={s.account.data}>
@@ -529,217 +596,6 @@ async function SettingsView({ userId }: { userId: string }) {
           </p>
         </Section>
       </div>
-    </div>
-  );
-}
-
-// ================================================================== Mes revenus / stats
-
-async function RevenueView({ userId, todayKey, planName, planLine }: { userId: string; todayKey: string; planName: string; planLine: string }) {
-  const [{ t, locale }, coach, bookings, daysOff] = await Promise.all([getI18n(), getOwnCoach(userId), listBookings("coach", userId), listDaysOff(userId)]);
-  if (!coach) return null;
-  const r = t.pro.revenue;
-  const now = new Date();
-  const sessions: StatSession[] = bookings.map((booking) => ({
-    id: booking.id,
-    startsAt: booking.starts_at,
-    endsAt: booking.ends_at,
-    durationMin: booking.duration_min,
-    priceCents: booking.price_cents,
-    status: booking.status,
-    customerId: booking.customer.id,
-    customerName: booking.customer.name,
-    service: booking.service_name,
-  }));
-  const rules = coach.availability_rules.map((rule) => ({ weekday: rule.weekday, start_time: rule.start_time, end_time: rule.end_time }));
-  const figures = monthFigures(
-    sessions,
-    todayKey,
-    now,
-    rules,
-    daysOff.map((item) => ({ from: item.starts_on, to: item.ends_on })),
-  );
-  const window = explorerWindow(todayKey);
-  const days: ExplorerDay[] = dailyFigures(sessions, window.from, window.to, now).map((day) => ({
-    key: day.key,
-    revenueCents: day.revenueCents,
-    sessions: day.sessions.map((session) => ({ id: session.id, time: formatTime(session.startsAt, locale), customerName: session.customerName, service: session.service, priceCents: session.priceCents })),
-  }));
-  const months = monthlyFigures(sessions, todayKey, now);
-  const transactions = recentTransactions(sessions, now, 8);
-  const payout = demoPayout(
-    sessions.filter((session) => isCarriedOut(session, now)).map((session) => ({ price_cents: session.priceCents, ends_at: session.endsAt })),
-    todayKey,
-    now,
-  );
-  const money = (cents: number) => formatPrice(Math.round(cents / 100) * 100, locale);
-  const monthName = (key: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(intlLocale(locale), { timeZone: "UTC", ...options }).format(new Date(`${key}T12:00:00Z`));
-  const hasHistory = months.some((month) => month.revenueCents > 0);
-  const current = months[months.length - 1];
-
-  return (
-    <div className="mt-10 space-y-14">
-      {/* ------------------------------------------------ the month in four figures */}
-      <section data-testid="revenue-month">
-        <h2 className="display text-[26px] text-ink md:text-[32px]">{r.monthTitle}</h2>
-        <dl className="stagger mt-6 grid grid-cols-2 gap-x-6 gap-y-9 border-y border-line py-7 lg:grid-cols-4 lg:gap-x-0 lg:divide-x lg:divide-line">
-          <div className="lg:pr-6">
-            <dt className="eyebrow text-muted">{r.sessions}</dt>
-            <dd className="stat mt-3 text-[52px] text-ink md:text-[64px]" data-testid="kpi-sessions">
-              <CountUp value={figures.month.sessions} locale={locale} />
-            </dd>
-            <dd className="mt-2 text-[13px] text-muted">{r.sessionsDelta(figures.sessionsDelta)}</dd>
-            {figures.upcoming > 0 ? <dd className="text-[13px] text-faint">{r.sessionsUpcoming(figures.upcoming)}</dd> : null}
-          </div>
-          <div className="lg:px-6">
-            <dt className="eyebrow text-muted">{r.revenue}</dt>
-            <dd className="stat mt-3 whitespace-nowrap text-[52px] text-volt md:text-[64px]" data-testid="kpi-revenue">
-              <CountUp value={Math.round(figures.month.revenueCents / 100)} locale={locale} />
-              <span className="ml-1.5 text-[0.42em] text-ink2">€</span>
-            </dd>
-            <dd className="mt-2 text-[13px] text-muted">
-              {figures.revenueChange != null ? `${r.revenueChange(figures.revenueChange)} · ` : ""}
-              {r.revenueNet(money(estimateNetCents(figures.month.revenueCents)))}
-            </dd>
-          </div>
-          <div className="lg:px-6">
-            <dt className="eyebrow text-muted">{r.fill}</dt>
-            <dd className="stat mt-3 whitespace-nowrap text-[52px] text-ink md:text-[64px]" data-testid="kpi-fill">
-              {figures.fillRate == null ? (
-                "—"
-              ) : (
-                <>
-                  <CountUp value={figures.fillRate} locale={locale} />
-                  <span className="ml-1 text-[0.42em] text-ink2">%</span>
-                </>
-              )}
-            </dd>
-            {figures.fillRate == null ? (
-              <dd className="mt-2 text-[13px] text-muted">
-                <Link href="/pro/agenda?vue=disponibilites" className="underline underline-offset-4">
-                  {r.fillNone}
-                </Link>
-              </dd>
-            ) : (
-              <>
-                <dd className="mt-3 max-w-[150px]">
-                  <Meter value={figures.fillRate} label={r.fill} className="!h-1.5" />
-                </dd>
-                <dd className="mt-2 text-[13px] text-muted">{r.fillNote}</dd>
-              </>
-            )}
-          </div>
-          <div className="lg:pl-6">
-            <dt className="eyebrow text-muted">{r.reviews}</dt>
-            <dd className="mt-3 flex h-[52px] items-center md:h-[64px]" data-testid="kpi-reviews">
-              <span className="inline-flex h-9 items-center rounded-full border border-dashed border-line2 px-3.5 text-[12px] font-semibold uppercase tracking-[0.1em] text-ink2">{r.soon}</span>
-            </dd>
-            <dd className="mt-2 text-[13px] text-muted">{r.reviewsNote}</dd>
-          </div>
-        </dl>
-        <p className="mt-4 flex items-start gap-2.5 text-[12.5px] leading-relaxed text-muted">
-          <Lock size={14} className="mt-0.5 shrink-0" aria-hidden />
-          <span>
-            {r.privacy} {r.source}
-          </span>
-        </p>
-      </section>
-
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* ------------------------------------------------ next payout: a demonstration */}
-        <section className="rounded-[28px] bg-ink p-6 text-paper md:p-7" data-testid="payout-demo">
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-paper/60">{r.payoutTitle}</h2>
-            <span className="inline-flex h-5 items-center rounded-md border border-dashed border-paper/40 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-paper/70">{t.common.demo}</span>
-          </div>
-          <p className="stat mt-4 whitespace-nowrap text-[60px] md:text-[72px]">
-            <CountUp value={Math.round(payout.amountCents / 100)} locale={locale} />
-            <span className="ml-1.5 text-[0.42em] text-paper/55">€</span>
-          </p>
-          <p className="mt-2 text-[14px] leading-relaxed text-paper/70">{payout.sessions > 0 ? r.payoutLine(payout.sessions, formatDateKey(payout.dateKey, locale)) : r.payoutNone}</p>
-          <p className="mt-3 text-[14px] font-semibold">{r.noCommission}</p>
-          <p className="mt-4 border-t border-paper/15 pt-3 text-[12.5px] leading-relaxed text-paper/60">{r.payoutDemo}</p>
-        </section>
-
-        {/* ------------------------------------------------ reviews: not yet, and nothing invented */}
-        <section className="rounded-[28px] border border-line p-6 md:p-7" data-testid="reviews-soon">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-sand2 text-ink2">
-            <Sparkles size={20} aria-hidden />
-          </span>
-          <h2 className="display mt-5 text-[24px] text-ink">{r.reviewsTitle}</h2>
-          <p className="mt-3 text-[14.5px] leading-relaxed text-muted">{r.reviewsText}</p>
-        </section>
-      </div>
-
-      {/* ------------------------------------------------ explorer */}
-      <RevenueExplorer days={days} today={todayKey} />
-
-      {/* ------------------------------------------------ six months */}
-      <section data-testid="revenue-six-months">
-        <h2 className="display text-[24px] text-ink md:text-[28px]">{r.sixMonths}</h2>
-        {hasHistory && current ? (
-          <>
-            <p className="stat mt-6 whitespace-nowrap text-[44px] text-ink md:text-[56px]">
-              <CountUp value={Math.round(current.revenueCents / 100)} locale={locale} />
-              <span className="ml-1.5 text-[0.42em] text-muted">€</span>
-            </p>
-            <p className="mt-1.5 text-[13.5px] capitalize-first text-muted">{monthName(current.from, { month: "long", year: "numeric" })}</p>
-            <MoneyBars
-              className="mt-6"
-              height={150}
-              highlight={current.key}
-              data={months.map((month) => ({ key: month.key, label: monthName(month.from, { month: "short" }).replace(".", ""), value: month.revenueCents }))}
-            />
-          </>
-        ) : (
-          <p className="mt-4 text-[14.5px] text-muted">{r.sixMonthsEmpty}</p>
-        )}
-      </section>
-
-      {/* ------------------------------------------------ the plan */}
-      <Link href="/pro/abonnement" className="press flex items-center gap-4 rounded-[24px] bg-sand p-5 hover:bg-sand2" data-testid="plan-box">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-volt-soft text-volt">
-          <Star size={20} aria-hidden />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-semibold text-ink">{r.planTitle(planName)}</span>
-          <span className="block truncate text-[13.5px] text-muted">{planLine}</span>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-[14px] font-semibold text-ink">
-          {r.manage}
-          <ArrowRight size={15} aria-hidden />
-        </span>
-      </Link>
-
-      {/* ------------------------------------------------ transactions, from the sessions carried out */}
-      <section data-testid="transactions">
-        <h2 className="display text-[24px] text-ink md:text-[28px]">{r.transactions}</h2>
-        {transactions.length === 0 ? (
-          <p className="mt-4 text-[14.5px] text-muted">{r.transactionsNone}</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-line border-y border-line">
-            {transactions.map((session) => {
-              const done = session.status === "completed";
-              return (
-                <li key={session.id} className="flex items-center gap-3.5 py-3.5" data-testid="transaction">
-                  <Avatar name={session.customerName} size={42} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-ink">{session.customerName}</span>
-                    <span className="block truncate text-[13px] text-muted">
-                      {session.service} · {formatDateKey(parisDateKey(session.startsAt), locale, "short")}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="stat block text-[18px] text-ink">+{formatPrice(session.priceCents, locale)}</span>
-                    <span className={done ? "mt-1 block text-[11.5px] font-semibold text-volt" : "mt-1 block text-[11.5px] font-semibold text-muted"}>{done ? r.done : r.toClose}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        <p className="mt-4 max-w-2xl text-[12.5px] leading-relaxed text-muted">{r.transactionsNote}</p>
-      </section>
     </div>
   );
 }

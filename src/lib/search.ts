@@ -47,7 +47,9 @@ export type CoachCard = {
   languages: string[];
   /** Specialities, as the coach wrote them. Empty when not given or hidden. */
   specialties: string[];
-  /** An administrator approved the coach's SAP document: clients at home get the 50 % tax credit. */
+  /** Levels the coach takes (beginner, intermediate, advanced). */
+  levels: string[];
+  /** An administrator approved the coach's SAP document. */
   sapApproved: boolean;
   /** At least one qualification was checked by the team. */
   diplomaVerified: boolean;
@@ -84,6 +86,8 @@ export type VenueCard = {
   phone?: string | null;
   website?: string | null;
   description?: string | null;
+  /** Community rating (street workout spots only). Null or absent when nobody has written a review. */
+  rating?: { average: number; total: number } | null;
   distanceKm: number | null;
 };
 
@@ -126,12 +130,19 @@ export type CoachFilters = {
   radiusKm?: number | null;
   /** Coaches who hide their prices are left out as soon as a maximum is set. */
   maxPriceCents?: number | null;
+  minPriceCents?: number | null;
+  /** Monthly package: setting either bound leaves out coaches without a (shown) package price. */
+  minMonthlyCents?: number | null;
+  maxMonthlyCents?: number | null;
+  /** A speciality, compared without case or accents. */
+  specialty?: string | null;
+  level?: string | null;
   /** Keep coaches who work on at least one of these ISO weekdays. */
   weekdays?: readonly number[] | null;
   location?: SessionPlace | null;
   /** A spoken language, compared without case or accents (see `languageKey`). */
   language?: string | null;
-  /** Only coaches whose SAP document was approved (50 % tax credit). */
+  /** Only coaches whose SAP document was approved. */
   sapOnly?: boolean;
   /** Only coaches with a qualification checked by the team. */
   diplomaOnly?: boolean;
@@ -141,7 +152,9 @@ export type CoachFilters = {
 };
 
 export const RADIUS_OPTIONS = [2, 5, 10, 20] as const;
-export const PRICE_OPTIONS = [30, 40, 50, 60, 80, 100] as const;
+/** Ends of the budget sliders, in euros. At the top end there is no maximum. */
+export const SESSION_BUDGET_MAX = 200;
+export const MONTHLY_BUDGET_MAX = 1000;
 
 /** "Français", "francais" and " FRANÇAIS " are the same language: lower case, no accents, single spaces. */
 export function languageKey(value: string): string {
@@ -184,7 +197,7 @@ function trainsAt(coach: CoachCard, location: SessionPlace): boolean {
 
 /** Applies the filters, computes real distances from coordinates and sorts (nearest first by default). */
 export function searchCoaches(coaches: CoachCard[], filters: CoachFilters): CoachCard[] {
-  const { sport, sports, center, radiusKm, maxPriceCents, weekdays, location, language, sapOnly, diplomaOnly, monthlyOnly, sort } = filters;
+  const { minPriceCents, minMonthlyCents, maxMonthlyCents, specialty, level, sport, sports, center, radiusKm, maxPriceCents, weekdays, location, language, sapOnly, diplomaOnly, monthlyOnly, sort } = filters;
   const wantedLanguage = language ? languageKey(language) : null;
   return coaches
     .map((coach) => withDistance(coach, center))
@@ -195,6 +208,13 @@ export function searchCoaches(coaches: CoachCard[], filters: CoachFilters): Coac
       // A coach who hides their prices stays in budget searches, whatever the budget: that is
       // what they are told when they hide them, and it reveals nothing about the amount.
       if (maxPriceCents != null && !coach.pricesHidden && (coach.minPriceCents == null || coach.minPriceCents > maxPriceCents)) return false;
+      if (minPriceCents != null && !coach.pricesHidden && (coach.minPriceCents == null || coach.minPriceCents < minPriceCents)) return false;
+      if (minMonthlyCents != null || maxMonthlyCents != null) {
+        const monthly = coach.monthlyPriceCents;
+        if (monthly == null || monthly < (minMonthlyCents ?? 0) || monthly > (maxMonthlyCents ?? Infinity)) return false;
+      }
+      if (specialty && !coach.specialties.some((value) => languageKey(value) === languageKey(specialty))) return false;
+      if (level && !coach.levels.includes(level)) return false;
       if (radiusKm != null && center) {
         if (coach.distanceKm == null || coach.distanceKm > radiusKm) return false;
       }

@@ -48,11 +48,14 @@ export function ParcoursEditor({
   onChange,
   flags,
   onFlags,
+  showRequirement,
 }: {
   value: ParcoursValue;
   onChange: (patch: Partial<ParcoursValue>) => void;
   flags: FieldFlags;
   onFlags: (next: FieldFlags) => void;
+  /** Onboarding: says in words that these fields are optional. */
+  showRequirement?: boolean;
 }) {
   const { t } = useI18n();
   const p = t.pro.parcours;
@@ -64,6 +67,7 @@ export function ParcoursEditor({
     onHide: hide(key),
     skipped: flags.skipped.includes(key),
     onSkip: skip(key),
+    requirement: showRequirement ? (["optional"] as const) : undefined,
   });
   const toggleSpecialty = (key: string) =>
     onChange({ specialties: value.specialties.includes(key) ? value.specialties.filter((item) => item !== key) : [...value.specialties, key] });

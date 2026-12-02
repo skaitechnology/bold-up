@@ -4,7 +4,7 @@ import { PlanPicker } from "@/components/pro/plan-picker";
 import { SettingLine } from "@/components/pro/settings-controls";
 import { DemoBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
-import { requireCoach } from "@/lib/auth/session";
+import { requireActiveCoach } from "@/lib/auth/session";
 import { getOwnCoach } from "@/lib/data/pro";
 import { DEMO_BILLING } from "@/lib/demo/pro";
 import { coachPlan } from "@/lib/domain";
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /** The coach's BoldUP Pro plan. The choice is real and saved; billing is not connected and says so. */
 export default async function ProSubscriptionPage() {
-  const user = await requireCoach("/pro/abonnement");
+  const user = await requireActiveCoach("/pro/abonnement");
   const [{ t }, coach] = await Promise.all([getI18n(), getOwnCoach(user.id)]);
   if (!coach) return null;
   const p = t.pro.plans;

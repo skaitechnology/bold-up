@@ -4,6 +4,7 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 export type TabItem = {
   href: string;
@@ -12,27 +13,37 @@ export type TabItem = {
   match?: string[];
   badge?: number;
   exact?: boolean;
-  /** The map: a raised volt button in the middle of the bar. */
+  /** The magnifier: a raised volt button in the middle of the bar. */
   featured?: boolean;
 };
 
 /**
  * Bottom navigation on phones. Hidden from tablet width up, where the header takes over.
  * White marks where one is, a short volt line sits above the current tab, and the one
- * volt surface of the bar is the map button.
+ * volt surface of the bar is the magnifier.
  */
-export function TabBar({ items, label }: { items: TabItem[]; label: string }) {
+export function TabBar({ items, label, soon }: { items: (TabItem | "soon")[]; label: string; /** What stands for a "soon" entry. */ soon?: ReactNode }) {
   const pathname = usePathname();
+  const [taps, setTaps] = useState(0);
   return (
     <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-base/85 pb-safe backdrop-blur-xl md:hidden">
       <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1.5">
         {items.map((item) => {
+          if (item === "soon") {
+            return (
+              <li key="soon" className="min-w-0 flex-1">
+                {soon}
+              </li>
+            );
+          }
           const bases = item.match ?? [item.href];
           const active = item.exact ? pathname === item.href : bases.some((base) => pathname === base || pathname.startsWith(`${base}/`));
           return (
             <li key={item.href} className="min-w-0 flex-1">
               <Link
                 href={item.href}
+                onClick={item.featured ? () => setTaps((n) => n + 1) : undefined}
+                aria-label={item.featured ? item.label : undefined}
                 aria-current={active ? "page" : undefined}
                 data-featured={item.featured ? "true" : undefined}
                 className={clsx(
@@ -42,12 +53,14 @@ export function TabBar({ items, label }: { items: TabItem[]; label: string }) {
               >
                 {item.featured ? (
                   <span
+                    key={taps}
                     className={clsx(
-                      "-mt-7 flex h-[56px] w-[56px] items-center justify-center rounded-full bg-volt text-black ring-[5px] ring-base transition-transform duration-300 ease-spring",
+                      taps > 0 && "search-tap",
+                      "-mt-9 flex h-[66px] w-[66px] items-center justify-center rounded-full bg-volt text-black ring-[5px] ring-base transition-transform duration-300 ease-spring",
                       active && "scale-[1.08]",
                     )}
                   >
-                    <item.icon size={24} strokeWidth={2.2} aria-hidden />
+                    <item.icon size={29} strokeWidth={2.4} aria-hidden />
                   </span>
                 ) : (
                   <>

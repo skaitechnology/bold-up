@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import { BadgeCheck, ShieldCheck, type LucideIcon } from "lucide-react";
+import { BadgeCheck, HandHeart, ShieldCheck, ShieldQuestion, type LucideIcon } from "lucide-react";
 import type { HTMLAttributes, ReactNode } from "react";
 
 export type BadgeTone = "neutral" | "ink" | "gold" | "success" | "warn" | "danger" | "outline" | "glass" | "tone" | "tone-solid";
@@ -52,6 +52,27 @@ export function Badge({
 export function VerifiedBadge({ label, size = "md", glass }: { label: string; size?: "sm" | "md"; glass?: boolean }) {
   return (
     <Badge tone={glass ? "glass" : "gold"} icon={ShieldCheck} size={size}>
+      {label}
+    </Badge>
+  );
+}
+
+/**
+ * Second badge of a coach: an administrator approved their SAP document. It sits next to the
+ * first one (white on black, black on white) and promises nothing about taxes.
+ */
+export function SapBadge({ label, size = "md" }: { label: string; size?: "sm" | "md" }) {
+  return (
+    <Badge tone="ink" icon={HandHeart} size={size}>
+      {label}
+    </Badge>
+  );
+}
+
+/** Seen only in a preview and by administrators: nobody has approved this profile. */
+export function UnverifiedBadge({ label, size = "md" }: { label: string; size?: "sm" | "md" }) {
+  return (
+    <Badge tone="warn" icon={ShieldQuestion} size={size}>
       {label}
     </Badge>
   );

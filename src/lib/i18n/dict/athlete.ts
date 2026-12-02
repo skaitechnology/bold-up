@@ -72,7 +72,7 @@ export const athlete = dict(
         three: { title: "Réservez", text: "Choisissez un créneau libre. Le coach confirme, vous réglez la séance directement avec lui." },
       },
       pro: {
-        title: "Vous êtes coach diplômé ?",
+        title: "Vous êtes coach diplômé ?",
         text: "Envoyez vos documents pour ouvrir votre espace coach. Aucune commission BoldUP sur vos séances.",
         cta: "Devenir coach",
         ctaCoach: "Ouvrir mon espace coach",
@@ -185,7 +185,7 @@ export const athlete = dict(
         deletePendingHint: "Demande en cours de traitement",
       },
       coach: {
-        title: "Vous êtes coach diplômé ?",
+        title: "Vous êtes coach diplômé ?",
         text: "Envoyez vos documents pour ouvrir votre espace coach.",
         cta: "Devenir coach",
         own: "Votre espace BoldUP Pro",

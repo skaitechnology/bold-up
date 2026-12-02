@@ -2,14 +2,15 @@ import type { Metadata } from "next";
 import { PageFade } from "@/components/ui/page-fade";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Bell, ExternalLink, LogOut } from "lucide-react";
+import { ExternalLink, LogOut } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { ProHeaderLinks, ProSidebarNav, ProTabBar, type ProCounts } from "@/components/pro/pro-nav";
-import { LanguageSwitch } from "@/components/site/language-switch";
 import { Avatar } from "@/components/ui/misc";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { signOutAction } from "@/lib/actions/auth";
-import { requireCoach } from "@/lib/auth/session";
-import { getOwnCoach } from "@/lib/data/pro";
+import { mustOnboard } from "@/lib/auth/destination";
+import { getCoachAccess, requireCoach } from "@/lib/auth/session";
+import { countProNotifications, getOwnCoach } from "@/lib/data/pro";
 import { getShellData } from "@/lib/data/shell";
 import { documentNeedsAction } from "@/lib/domain";
 import { getI18n } from "@/lib/i18n/server";
@@ -21,30 +22,47 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * BoldUP Pro, the coaches' side. Phones: the logo and three shortcuts on top (requests,
- * messages, notifications), the three tabs of the prototype at the bottom. From 1024 px:
- * a side navigation that lists every screen.
+ * BoldUP Pro, the coaches' side. Phones: logo, theme and one bell on top, the tabs at the
+ * bottom. From 1024 px: a side navigation. A coach who was never verified only sees the
+ * onboarding, so the frame is reduced to the logo, the theme and the way out; which pages they
+ * may open is decided by each page (`requireActiveCoach`).
  */
 export default async function ProLayout({ children }: { children: ReactNode }) {
   const user = await requireCoach();
-  const [{ t }, coach, shell, supabase] = await Promise.all([getI18n(), getOwnCoach(user.id), getShellData(), createClient()]);
-  const [requests, documents] = await Promise.all([
-    supabase
-      .from("bookings")
-      .select("id", { count: "exact", head: true })
-      .eq("coach_id", user.id)
-      .eq("status", "requested")
-      .gt("starts_at", new Date().toISOString()),
+  const [{ t }, access] = await Promise.all([getI18n(), getCoachAccess(user.id)]);
+
+  if (mustOnboard(access)) {
+    return (
+      <div className="min-h-dvh bg-base">
+        <header className="sticky top-0 z-40 border-b border-line bg-base/85 backdrop-blur-xl">
+          <div className="mx-auto flex h-[60px] max-w-[1080px] items-center justify-between pl-5 pr-2.5 md:px-10">
+            <Logo pro href="/pro/bienvenue" size="sm" />
+            <div className="flex items-center gap-1">
+              <ThemeToggle className="!h-11 !w-11" />
+              <LogoutButton label={t.common.nav.logout} />
+            </div>
+          </div>
+        </header>
+        <main id="contenu" className="mx-auto w-full max-w-[1080px] px-5 pb-20 pt-7 md:px-10 md:pt-10">
+          <PageFade>{children}</PageFade>
+        </main>
+      </div>
+    );
+  }
+
+  const supabase = await createClient();
+  const [coach, shell, notifications, documents] = await Promise.all([
+    getOwnCoach(user.id),
+    getShellData(),
+    countProNotifications(user.id),
     supabase.from("coach_documents").select("status").eq("coach_id", user.id),
   ]);
   const counts: ProCounts = {
-    requests: requests.count ?? 0,
     messages: shell.unreadMessages,
     documents: (documents.data ?? []).filter((document) => documentNeedsAction(document.status)).length,
-    notifications: shell.unreadNotifications,
+    notifications,
   };
   const name = coach?.display_name || user.fullName || user.email;
-  const s = t.pro.shell;
 
   return (
     <div className="min-h-dvh bg-base lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
@@ -69,29 +87,8 @@ export default async function ProLayout({ children }: { children: ReactNode }) {
           </Link>
         ) : null}
         <div className="flex items-center justify-between gap-2 px-1">
-          <LanguageSwitch />
-          <div className="flex items-center gap-0.5">
-            <Link
-              href="/pro/notifications"
-              aria-label={s.notificationsCount(counts.notifications)}
-              title={s.notificationsCount(counts.notifications)}
-              className="press relative inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sand hover:text-ink"
-            >
-              <Bell size={18} aria-hidden />
-              {counts.notifications > 0 ? <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-volt ring-2 ring-base" /> : null}
-            </Link>
-            <form action={signOutAction}>
-              <button
-                type="submit"
-                aria-label={t.common.nav.logout}
-                title={t.common.nav.logout}
-                className="press inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sand hover:text-ink"
-                data-testid="logout"
-              >
-                <LogOut size={18} aria-hidden />
-              </button>
-            </form>
-          </div>
+          <ThemeToggle />
+          <LogoutButton label={t.common.nav.logout} />
         </div>
       </aside>
 
@@ -105,7 +102,23 @@ export default async function ProLayout({ children }: { children: ReactNode }) {
           <PageFade>{children}</PageFade>
         </main>
       </div>
-      <ProTabBar />
+      <ProTabBar counts={counts} />
     </div>
+  );
+}
+
+function LogoutButton({ label }: { label: string }) {
+  return (
+    <form action={signOutAction}>
+      <button
+        type="submit"
+        aria-label={label}
+        title={label}
+        className="press inline-flex h-11 w-11 items-center justify-center rounded-full text-muted hover:bg-sand hover:text-ink"
+        data-testid="logout"
+      >
+        <LogOut size={18} aria-hidden />
+      </button>
+    </form>
   );
 }

@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronRight, Search, UserX } from "lucide-react";
+import { SAP_FILTERS, type SapFilter } from "@/components/admin/sap";
+import { SAP_TONES } from "@/components/admin/sap-tones";
+import { ChipLink } from "@/components/ui/chip";
 import { Badge, DemoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Avatar, EmptyState, PageHeader } from "@/components/ui/misc";
-import { listCoachesAdmin } from "@/lib/data/admin";
+import { countSapWaiting, listCoachesAdmin } from "@/lib/data/admin";
 import { listSports } from "@/lib/data/coaches";
 import { formatDate } from "@/lib/format";
 import { localizedName } from "@/lib/i18n";
@@ -20,15 +23,20 @@ export async function generateMetadata(): Promise<Metadata> {
 const STATUSES = ["draft", "awaiting_review", "changes_requested", "approved", "rejected", "suspended"] as const;
 const selectClass = "h-11 !rounded-full border border-line2 bg-sand px-4 text-[14.5px] text-ink !outline-none transition-colors placeholder:text-faint hover:border-faint focus:border-volt cursor-pointer font-medium";
 
-export default async function AdminCoachesPage({ searchParams }: { searchParams: Promise<{ q?: string; statut?: string; sport?: string }> }) {
-  const [params, { t, locale }, sports] = await Promise.all([searchParams, getI18n(), listSports()]);
+export default async function AdminCoachesPage({ searchParams }: { searchParams: Promise<{ q?: string; statut?: string; sport?: string; sap?: string }> }) {
+  const [params, { t, locale }, sports, sapCount] = await Promise.all([searchParams, getI18n(), listSports(), countSapWaiting()]);
   const status = (STATUSES as readonly string[]).includes(params.statut ?? "") ? params.statut : undefined;
-  const coaches = await listCoachesAdmin({ q: params.q, status, sport: params.sport });
+  const sap = (SAP_FILTERS as readonly string[]).includes(params.sap ?? "") ? (params.sap as SapFilter) : undefined;
+  const coaches = await listCoachesAdmin({ q: params.q, status, sport: params.sport, sap });
   const c = t.admin.coaches;
 
   return (
     <div className="space-y-6">
       <PageHeader title={c.title} text={c.text} />
+      <ChipLink href={sap === "waiting" ? "/admin/coachs" : "/admin/coachs?sap=waiting"} active={sap === "waiting"} size="sm" data-testid="admin-sap-waiting">
+        {t.admin.sap.toReview}
+        <span className="tabular opacity-60">{sapCount}</span>
+      </ChipLink>
       <form method="get" className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-[200px] flex-1">
           <span className="sr-only">{c.search}</span>
@@ -53,6 +61,14 @@ export default async function AdminCoachesPage({ searchParams }: { searchParams:
           {sports.map((sport) => (
             <option key={sport.id} value={sport.slug}>
               {localizedName(sport, locale)}
+            </option>
+          ))}
+        </select>
+        <select name="sap" defaultValue={sap ?? ""} aria-label={t.admin.sap.title} className={selectClass} data-testid="admin-sap-filter">
+          <option value="">{t.admin.sap.all}</option>
+          {SAP_FILTERS.map((item) => (
+            <option key={item} value={item}>
+              {t.admin.sap.filters[item]}
             </option>
           ))}
         </select>
@@ -98,6 +114,11 @@ export default async function AdminCoachesPage({ searchParams }: { searchParams:
                     <Badge tone={VERIFICATION_TONES[coach.verification_status]} size="sm">
                       {t.common.verificationStatus[coach.verification_status]}
                     </Badge>
+                    {coach.sap !== "none" ? (
+                      <Badge tone={coach.sapWaiting ? "gold" : SAP_TONES[coach.sap]} size="sm" data-testid="admin-sap-status" data-sap={coach.sapWaiting ? "waiting" : coach.sap}>
+                        {t.admin.sap.short[coach.sapWaiting ? "waiting" : coach.sap]}
+                      </Badge>
+                    ) : null}
                     {coach.verification_status === "approved" && !coach.is_published ? (
                       <Badge tone="outline" size="sm">
                         {c.hidden}

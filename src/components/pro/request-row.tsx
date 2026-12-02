@@ -5,6 +5,7 @@ import { Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { Avatar } from "@/components/ui/misc";
+import { SuccessMark } from "@/components/ui/motion";
 import { toast } from "@/components/ui/toast";
 import { respondBookingAction } from "@/lib/actions/bookings";
 import { useI18n } from "@/lib/i18n/client";
@@ -29,6 +30,8 @@ export function RequestRow({ request, readOnly, className }: { request: RequestR
   const [pending, startTransition] = useTransition();
   const [armed, setArmed] = useState(false);
   const [busy, setBusy] = useState<"accept" | "decline" | null>(null);
+  // the answer, shown for a moment before the list takes the row away
+  const [answered, setAnswered] = useState<"accept" | "decline" | null>(null);
 
   useEffect(() => {
     if (!armed) return;
@@ -42,16 +45,21 @@ export function RequestRow({ request, readOnly, className }: { request: RequestR
       const result = await respondBookingAction(request.id, action);
       setArmed(false);
       setBusy(null);
-      if (!result.ok) toast.error(t.common.errors[result.error]);
-      else toast.success(action === "accept" ? r.accepted : r.declined);
-      router.refresh();
+      if (!result.ok) {
+        toast.error(t.common.errors[result.error]);
+        router.refresh();
+        return;
+      }
+      setAnswered(action);
+      toast.success(action === "accept" ? r.accepted : r.declined);
+      setTimeout(() => router.refresh(), 700);
     });
   };
 
   return (
-    <div className={clsx("py-4", className)} data-testid="request-row">
+    <div className={clsx("py-4 transition-opacity duration-500", answered === "decline" && "opacity-40", className)} data-testid="request-row" data-answered={answered ?? undefined}>
       <div className="flex items-center gap-3.5">
-        <Avatar name={request.customerName} size={46} />
+        {answered === "accept" ? <SuccessMark size={46} /> : <Avatar name={request.customerName} size={46} />}
         <div className="min-w-0 flex-1">
           <p className="truncate text-[15.5px] font-semibold text-ink">{request.customerName}</p>
           <p className="truncate text-[13px] capitalize-first text-muted">{request.line}</p>
@@ -59,7 +67,7 @@ export function RequestRow({ request, readOnly, className }: { request: RequestR
         <p className="stat shrink-0 text-[20px] text-ink">{request.price}</p>
       </div>
       {request.message ? <p className="mt-3 line-clamp-2 rounded-2xl bg-sand px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ink2">{request.message}</p> : null}
-      {readOnly ? null : (
+      {readOnly || answered ? null : (
         <div className="mt-3 flex gap-2">
           <button
             type="button"
@@ -67,7 +75,7 @@ export function RequestRow({ request, readOnly, className }: { request: RequestR
             onClick={() => (armed ? run("decline") : setArmed(true))}
             className={clsx(
               "press inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full border text-[14px] font-semibold disabled:opacity-50",
-              armed ? "border-danger bg-danger text-black" : "border-line2 text-ink2 hover:border-danger hover:text-danger",
+              armed ? "border-danger bg-danger text-paper" : "border-line2 text-ink2 hover:border-danger hover:text-danger",
             )}
             data-testid="booking-decline"
             data-armed={armed ? "true" : "false"}
