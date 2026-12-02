@@ -29,7 +29,7 @@ export function Badge({
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full font-semibold",
         size === "sm" ? "h-6 px-2.5 text-[11.5px]" : "h-7 px-3 text-[12.5px]",
         tone === "neutral" && "bg-sand2 text-ink2",
-        tone === "ink" && "bg-white text-black",
+        tone === "ink" && "bg-ink text-paper",
         tone === "gold" && "bg-volt-soft text-volt ring-1 ring-inset ring-volt-line",
         tone === "success" && "bg-volt-soft text-volt",
         tone === "warn" && "bg-sand2 text-ink ring-1 ring-inset ring-line2",

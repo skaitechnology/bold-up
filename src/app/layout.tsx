@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
 import type { ReactNode } from "react";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/archivo/wdth.css";
@@ -8,6 +9,7 @@ import { Toaster } from "@/components/ui/toast";
 import { siteUrl } from "@/lib/env";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getI18n } from "@/lib/i18n/server";
+import { parseTheme, THEME_COOKIE } from "@/lib/theme";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t, locale } = await getI18n();
@@ -27,17 +29,21 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export const viewport: Viewport = {
-  width: "device-width",
-  initialScale: 1,
-  viewportFit: "cover",
-  themeColor: "#000000",
-};
+const readTheme = async () => parseTheme((await cookies()).get(THEME_COOKIE)?.value);
+
+export async function generateViewport(): Promise<Viewport> {
+  return {
+    width: "device-width",
+    initialScale: 1,
+    viewportFit: "cover",
+    themeColor: (await readTheme()) === "light" ? "#ffffff" : "#000000",
+  };
+}
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const { locale } = await getI18n();
+  const [{ locale }, theme] = await Promise.all([getI18n(), readTheme()]);
   return (
-    <html lang={locale} suppressHydrationWarning>
+    <html lang={locale} data-theme={theme} suppressHydrationWarning>
       <body className="font-sans">
         <script dangerouslySetInnerHTML={{ __html: SPLASH_SCRIPT }} />
         <Splash />

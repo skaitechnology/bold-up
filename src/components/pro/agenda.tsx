@@ -127,7 +127,7 @@ export function Agenda({ today, nowIso, sessions, blocks, daysOff, rules, policy
     session.status === "accepted"
       ? "border-l-[3px] border-volt bg-volt-soft text-ink"
       : session.status === "requested" && !session.expired
-        ? "border border-dashed border-ink3 bg-black text-ink"
+        ? "border border-dashed border-ink3 bg-base text-ink"
         : "bg-sand2 text-muted";
   const dotStyle = (session: AgendaSession) =>
     session.status === "accepted" ? "bg-volt" : session.status === "requested" && !session.expired ? "border border-volt" : "bg-faint";

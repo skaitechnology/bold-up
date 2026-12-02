@@ -28,7 +28,7 @@ export async function SiteFooter() {
   ];
 
   return (
-    <footer className="border-t border-line bg-black">
+    <footer className="border-t border-line bg-base">
       <div className="mx-auto max-w-[1320px] px-6 pb-10 pt-14 md:px-8 md:pb-12 md:pt-20">
         <p className="display text-[36px] text-ink md:text-[72px]">
           <span className="block">{f.slogan1}</span>

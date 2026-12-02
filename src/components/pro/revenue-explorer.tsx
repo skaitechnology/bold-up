@@ -101,7 +101,7 @@ export function RevenueExplorer({ days, today }: { days: ExplorerDay[]; today: s
                   }}
                   aria-label={r.barLabel(label(item.key, { weekday: "long", day: "numeric", month: "long" }), money(item.revenueCents))}
                   title={money(item.revenueCents)}
-                  className="min-w-0 flex-1 rounded-xl hover:bg-white/5"
+                  className="min-w-0 flex-1 rounded-xl hover:bg-ink/5"
                   data-testid="revenue-bar"
                   data-day={item.key}
                 />

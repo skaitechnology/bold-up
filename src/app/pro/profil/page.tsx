@@ -86,11 +86,11 @@ export default async function ProProfilePage({ searchParams }: { searchParams: P
             <div className="h-[88px] w-[72px] overflow-hidden rounded-[22px] bg-sand2 md:h-[116px] md:w-[94px]">
               <CoachPortrait photoPath={coach.photo_path} name={coach.display_name || "·"} eager className="grayscale" />
             </div>
-            <a href="/pro/profil#identite" aria-label={s.changePhoto} title={s.changePhoto} className="press absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-sand2 text-ink ring-2 ring-black hover:bg-line2">
+            <a href="/pro/profil#identite" aria-label={s.changePhoto} title={s.changePhoto} className="press absolute -right-2 -top-2 flex h-8 w-8 items-center justify-center rounded-full bg-sand2 text-ink ring-2 ring-base hover:bg-line2">
               <Camera size={14} aria-hidden />
             </a>
             {approved ? (
-              <span className="absolute -bottom-1.5 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-volt text-black ring-2 ring-black" role="img" aria-label={sapApproved ? s.doubleVerified : s.verified} title={sapApproved ? s.doubleVerified : s.verified}>
+              <span className="absolute -bottom-1.5 -right-2 flex h-7 w-7 items-center justify-center rounded-full bg-volt text-black ring-2 ring-base" role="img" aria-label={sapApproved ? s.doubleVerified : s.verified} title={sapApproved ? s.doubleVerified : s.verified}>
                 {sapApproved ? <CheckCheck size={15} strokeWidth={2.8} aria-hidden /> : <Check size={15} strokeWidth={3.2} aria-hidden />}
               </span>
             ) : null}
@@ -182,7 +182,7 @@ async function SettingsView({ userId }: { userId: string }) {
 
   return (
     <div className="mt-2">
-      <nav aria-label={s.jump} className="no-scrollbar sticky top-[60px] z-20 -mx-5 flex gap-2 overflow-x-auto border-b border-line bg-black/90 px-5 py-3 backdrop-blur-xl md:-mx-10 md:px-10 lg:top-0 lg:-mx-12 lg:px-12">
+      <nav aria-label={s.jump} className="no-scrollbar sticky top-[60px] z-20 -mx-5 flex gap-2 overflow-x-auto border-b border-line bg-base/90 px-5 py-3 backdrop-blur-xl md:-mx-10 md:px-10 lg:top-0 lg:-mx-12 lg:px-12">
         {nav.map((item) => (
           <a key={item.id} href={`#${item.id}`} className="press inline-flex h-9 shrink-0 items-center rounded-full border border-line2 px-4 text-[13px] font-medium text-ink2 hover:border-ink hover:text-ink">
             {item.label}
@@ -647,18 +647,18 @@ async function RevenueView({ userId, todayKey, planName, planLine }: { userId: s
 
       <div className="grid gap-5 lg:grid-cols-2">
         {/* ------------------------------------------------ next payout: a demonstration */}
-        <section className="rounded-[28px] bg-white p-6 text-black md:p-7" data-testid="payout-demo">
+        <section className="rounded-[28px] bg-ink p-6 text-paper md:p-7" data-testid="payout-demo">
           <div className="flex items-center justify-between gap-3">
-            <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-black/60">{r.payoutTitle}</h2>
-            <span className="inline-flex h-5 items-center rounded-md border border-dashed border-black/40 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-black/70">{t.common.demo}</span>
+            <h2 className="text-[13px] font-semibold uppercase tracking-[0.12em] text-paper/60">{r.payoutTitle}</h2>
+            <span className="inline-flex h-5 items-center rounded-md border border-dashed border-paper/40 px-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-paper/70">{t.common.demo}</span>
           </div>
           <p className="stat mt-4 whitespace-nowrap text-[60px] md:text-[72px]">
             <CountUp value={Math.round(payout.amountCents / 100)} locale={locale} />
-            <span className="ml-1.5 text-[0.42em] text-black/55">€</span>
+            <span className="ml-1.5 text-[0.42em] text-paper/55">€</span>
           </p>
-          <p className="mt-2 text-[14px] leading-relaxed text-black/70">{payout.sessions > 0 ? r.payoutLine(payout.sessions, formatDateKey(payout.dateKey, locale)) : r.payoutNone}</p>
+          <p className="mt-2 text-[14px] leading-relaxed text-paper/70">{payout.sessions > 0 ? r.payoutLine(payout.sessions, formatDateKey(payout.dateKey, locale)) : r.payoutNone}</p>
           <p className="mt-3 text-[14px] font-semibold">{r.noCommission}</p>
-          <p className="mt-4 border-t border-black/15 pt-3 text-[12.5px] leading-relaxed text-black/60">{r.payoutDemo}</p>
+          <p className="mt-4 border-t border-paper/15 pt-3 text-[12.5px] leading-relaxed text-paper/60">{r.payoutDemo}</p>
         </section>
 
         {/* ------------------------------------------------ reviews: not yet, and nothing invented */}

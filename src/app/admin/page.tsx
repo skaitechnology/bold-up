@@ -54,7 +54,7 @@ export default async function AdminDashboardPage() {
       {/* figures side by side, separated by hairlines: what waits for a decision is volt */}
       <ul className="stagger grid grid-cols-2 gap-px overflow-hidden rounded-[24px] border border-line bg-line lg:grid-cols-4">
         {tiles.map((tile) => (
-          <li key={tile.label} className="bg-black">
+          <li key={tile.label} className="bg-base">
             <Link href={tile.href} className="press group block h-full p-5 transition-colors hover:bg-paper focus-visible:!rounded-none md:p-6" data-testid="admin-stat">
               <span className="flex items-center justify-between gap-2">
                 <tile.icon size={18} strokeWidth={1.9} aria-hidden className={tile.accent ? "text-volt" : "text-faint"} />
@@ -106,7 +106,7 @@ export default async function AdminDashboardPage() {
               <ol className="mt-4 space-y-4 border-l border-line pl-5">
                 {activity.map((entry) => (
                   <li key={entry.id} className="relative text-[14px]">
-                    <span aria-hidden className="absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-line2 ring-4 ring-black" />
+                    <span aria-hidden className="absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-line2 ring-4 ring-base" />
                     <p className="font-medium text-ink">{activityLabel(entry.action)}</p>
                     <p className="tabular mt-0.5 text-[12px] text-faint">{formatDateTimeCompact(entry.created_at, locale)}</p>
                   </li>

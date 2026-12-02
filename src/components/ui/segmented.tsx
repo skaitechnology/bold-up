@@ -69,7 +69,7 @@ export function SegmentedControl<T extends string>({
     >
       <span
         aria-hidden
-        className={clsx("absolute bottom-1 left-1 top-1 rounded-full transition-transform duration-300 ease-spring", tone === "volt" ? "bg-volt" : "bg-white")}
+        className={clsx("absolute bottom-1 left-1 top-1 rounded-full transition-transform duration-300 ease-spring", tone === "volt" ? "bg-volt" : "bg-ink")}
         style={thumb}
       />
       {options.map((option) => {

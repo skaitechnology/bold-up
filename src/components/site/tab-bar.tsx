@@ -24,7 +24,7 @@ export type TabItem = {
 export function TabBar({ items, label }: { items: TabItem[]; label: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-black/85 pb-safe backdrop-blur-xl md:hidden">
+    <nav aria-label={label} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-base/85 pb-safe backdrop-blur-xl md:hidden">
       <ul className="mx-auto flex max-w-lg items-stretch justify-around px-1.5">
         {items.map((item) => {
           const bases = item.match ?? [item.href];
@@ -43,7 +43,7 @@ export function TabBar({ items, label }: { items: TabItem[]; label: string }) {
                 {item.featured ? (
                   <span
                     className={clsx(
-                      "-mt-7 flex h-[56px] w-[56px] items-center justify-center rounded-full bg-volt text-black ring-[5px] ring-black transition-transform duration-300 ease-spring",
+                      "-mt-7 flex h-[56px] w-[56px] items-center justify-center rounded-full bg-volt text-black ring-[5px] ring-base transition-transform duration-300 ease-spring",
                       active && "scale-[1.08]",
                     )}
                   >
@@ -61,7 +61,7 @@ export function TabBar({ items, label }: { items: TabItem[]; label: string }) {
                     <span className="relative">
                       <item.icon size={22} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
                       {item.badge ? (
-                        <span className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-volt px-1 text-[9.5px] font-bold text-black ring-2 ring-black">
+                        <span className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-volt px-1 text-[9.5px] font-bold text-black ring-2 ring-base">
                           {item.badge > 9 ? "9+" : item.badge}
                         </span>
                       ) : null}

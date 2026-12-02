@@ -10,6 +10,7 @@ export const common = dict(
     optional: "Facultatif",
     languageName: "Français",
     switchLanguage: "Switch to English",
+    theme: { title: "Apparence", light: "Clair", dark: "Sombre", toLight: "Passer en mode clair", toDark: "Passer en mode sombre" },
     nav: {
       home: "Accueil",
       findCoach: "Trouver un coach",
@@ -258,6 +259,7 @@ export const common = dict(
     optional: "Optional",
     languageName: "English",
     switchLanguage: "Passer en français",
+    theme: { title: "Appearance", light: "Light", dark: "Dark", toLight: "Switch to light mode", toDark: "Switch to dark mode" },
     nav: {
       home: "Home",
       findCoach: "Find a coach",

@@ -145,6 +145,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"booking_reminders": {
+                  Row: {
+                    "booking_id": string,"channel": string,"coach_id": string,"created_at": string,"due_at": string,"error": string | null,"id": string,"kind": string,"message": string | null,"offset_min": number | null,"sent_at": string | null,"session_at": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "booking_id": string,"channel": string,"coach_id": string,"created_at"?: string,"due_at": string,"error"?: string | null,"id"?: string,"kind": string,"message"?: string | null,"offset_min"?: number | null,"sent_at"?: string | null,"session_at": string,"status"?: string
+                  }
+                  Update: {
+                    "booking_id"?: string,"channel"?: string,"coach_id"?: string,"created_at"?: string,"due_at"?: string,"error"?: string | null,"id"?: string,"kind"?: string,"message"?: string | null,"offset_min"?: number | null,"sent_at"?: string | null,"session_at"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "booking_reminders_booking_id_fkey"
+      columns: ["booking_id"]
+isOneToOne: false
+      referencedRelation: "bookings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "booking_reminders_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "booking_reminders_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "booking_reminders_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"bookings": {
                   Row: {
                     "cancelled_by": string | null,"coach_id": string,"created_at": string,"customer_id": string,"decided_at": string | null,"duration_min": number,"ends_at": string,"id": string,"is_demo": boolean,"location_kind": string,"location_note": string | null,"message": string | null,"price_cents": number,"service_id": string | null,"service_name": string,"starts_at": string,"status": Database["public"]['Enums']["booking_status"],"updated_at": string
@@ -367,6 +405,38 @@ isOneToOne: false
       foreignKeyName: "coach_qualifications_coach_id_fkey"
       columns: ["coach_id"]
 isOneToOne: false
+      referencedRelation: "coach_profiles_public"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"coach_reminder_settings": {
+                  Row: {
+                    "channels": (string)[],"coach_id": string,"enabled": boolean,"offsets_min": (number)[],"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "channels"?: (string)[],"coach_id": string,"enabled"?: boolean,"offsets_min"?: (number)[],"updated_at"?: string
+                  }
+                  Update: {
+                    "channels"?: (string)[],"coach_id"?: string,"enabled"?: boolean,"offsets_min"?: (number)[],"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "coach_reminder_settings_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: true
+      referencedRelation: "coach_profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_reminder_settings_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: true
+      referencedRelation: "coach_profiles_private"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "coach_reminder_settings_coach_id_fkey"
+      columns: ["coach_id"]
+isOneToOne: true
       referencedRelation: "coach_profiles_public"
       referencedColumns: ["id"]
     }
@@ -617,14 +687,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "city": string | null,"created_at": string,"deletion_requested_at": string | null,"email": string,"favorite_sports": (string)[],"full_name": string,"goal": string | null,"id": string,"is_demo": boolean,"is_suspended": boolean,"level": string | null,"locale": string,"phone": string | null,"postal_code": string | null,"role": Database["public"]['Enums']["user_role"],"updated_at": string
+                    "address": string | null,"city": string | null,"created_at": string,"deletion_requested_at": string | null,"email": string,"favorite_sports": (string)[],"full_name": string,"goal": string | null,"id": string,"is_demo": boolean,"is_suspended": boolean,"lat": number | null,"level": string | null,"lng": number | null,"locale": string,"phone": string | null,"postal_code": string | null,"role": Database["public"]['Enums']["user_role"],"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "city"?: string | null,"created_at"?: string,"deletion_requested_at"?: string | null,"email": string,"favorite_sports"?: (string)[],"full_name"?: string,"goal"?: string | null,"id": string,"is_demo"?: boolean,"is_suspended"?: boolean,"level"?: string | null,"locale"?: string,"phone"?: string | null,"postal_code"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"updated_at"?: string
+                    "address"?: string | null,"city"?: string | null,"created_at"?: string,"deletion_requested_at"?: string | null,"email": string,"favorite_sports"?: (string)[],"full_name"?: string,"goal"?: string | null,"id": string,"is_demo"?: boolean,"is_suspended"?: boolean,"lat"?: number | null,"level"?: string | null,"lng"?: number | null,"locale"?: string,"phone"?: string | null,"postal_code"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"updated_at"?: string
                   }
                   Update: {
-                    "city"?: string | null,"created_at"?: string,"deletion_requested_at"?: string | null,"email"?: string,"favorite_sports"?: (string)[],"full_name"?: string,"goal"?: string | null,"id"?: string,"is_demo"?: boolean,"is_suspended"?: boolean,"level"?: string | null,"locale"?: string,"phone"?: string | null,"postal_code"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"updated_at"?: string
+                    "address"?: string | null,"city"?: string | null,"created_at"?: string,"deletion_requested_at"?: string | null,"email"?: string,"favorite_sports"?: (string)[],"full_name"?: string,"goal"?: string | null,"id"?: string,"is_demo"?: boolean,"is_suspended"?: boolean,"lat"?: number | null,"level"?: string | null,"lng"?: number | null,"locale"?: string,"phone"?: string | null,"postal_code"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -656,6 +726,76 @@ isOneToOne: false
                   }
                   Relationships: [
                     
+                  ]
+                },"spot_review_reports": {
+                  Row: {
+                    "created_at": string,"id": string,"note": string | null,"reason": string,"reporter_id": string,"resolved_at": string | null,"review_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"note"?: string | null,"reason": string,"reporter_id": string,"resolved_at"?: string | null,"review_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"note"?: string | null,"reason"?: string,"reporter_id"?: string,"resolved_at"?: string | null,"review_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_review_reports_reporter_id_fkey"
+      columns: ["reporter_id"]
+isOneToOne: false
+      referencedRelation: "profile_cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spot_review_reports_reporter_id_fkey"
+      columns: ["reporter_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spot_review_reports_review_id_fkey"
+      columns: ["review_id"]
+isOneToOne: false
+      referencedRelation: "spot_reviews"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spot_review_reports_review_id_fkey"
+      columns: ["review_id"]
+isOneToOne: false
+      referencedRelation: "spot_reviews_public"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"spot_reviews": {
+                  Row: {
+                    "author_id": string,"body": string,"created_at": string,"id": string,"photos": (string)[],"rating": number,"status": string,"updated_at": string,"venue_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_id": string,"body"?: string,"created_at"?: string,"id"?: string,"photos"?: (string)[],"rating": number,"status"?: string,"updated_at"?: string,"venue_id": string
+                  }
+                  Update: {
+                    "author_id"?: string,"body"?: string,"created_at"?: string,"id"?: string,"photos"?: (string)[],"rating"?: number,"status"?: string,"updated_at"?: string,"venue_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_reviews_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "profile_cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spot_reviews_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "spot_reviews_venue_id_fkey"
+      columns: ["venue_id"]
+isOneToOne: false
+      referencedRelation: "venues"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"venue_inquiries": {
                   Row: {
@@ -874,11 +1014,42 @@ isOneToOne: false
                         Relationships: [
                     
                   ]
+                },"spot_ratings": {
+                  Row: {
+                    "average": number | null,"total": number | null,"venue_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_reviews_venue_id_fkey"
+      columns: ["venue_id"]
+isOneToOne: false
+      referencedRelation: "venues"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"spot_reviews_public": {
+                  Row: {
+                    "author_name": string | null,"body": string,"created_at": string,"edited": boolean | null,"id": string,"is_mine": boolean | null,"photos": (string)[],"rating": number,"updated_at": string,"venue_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "spot_reviews_venue_id_fkey"
+      columns: ["venue_id"]
+isOneToOne: false
+      referencedRelation: "venues"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Functions: {
             "admin_decide_coach":
 { Args: { "p_coach_id": string,"p_decision": string,"p_note"?: string }; Returns: Database["public"]['Enums']["verification_status"]
+                           },
+"admin_moderate_review":
+{ Args: { "p_action": string,"p_review_id": string }; Returns: undefined
                            },
 "admin_review_document":
 { Args: { "p_decision": string,"p_document_id": string,"p_external_check"?: string,"p_note"?: string }; Returns: Database["public"]['Enums']["document_status"]
@@ -901,6 +1072,11 @@ isOneToOne: false
 "booking_status_transition_allowed":
 { Args: { "p_from": Database["public"]['Enums']["booking_status"],"p_to": Database["public"]['Enums']["booking_status"] }; Returns: boolean
                            },
+"claim_email_reminders":
+{ Args: { "p_limit"?: number }; Returns: {
+              "coach_name": string,"customer_name": string,"email": string,"locale": string,"message": string,"reminder_id": string,"service_name": string,"starts_at": string
+            }[]
+                           },
 "coach_checklist":
 { Args: { "p_coach_id": string }; Returns: Json
                            },
@@ -910,11 +1086,20 @@ isOneToOne: false
 "delete_document":
 { Args: { "p_document_id": string }; Returns: string
                            },
+"delete_spot_review":
+{ Args: { "p_review_id": string }; Returns: (string)[]
+                           },
+"dispatch_app_reminders":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "document_status_transition_allowed":
 { Args: { "p_from": Database["public"]['Enums']["document_status"],"p_to": Database["public"]['Enums']["document_status"] }; Returns: boolean
                            },
 "expire_documents":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"finish_reminder":
+{ Args: { "p_error"?: string,"p_ok": boolean,"p_reminder_id": string }; Returns: undefined
                            },
 "hit_rate_limit":
 { Args: { "p_key": string,"p_max": number,"p_window_seconds": number }; Returns: boolean
@@ -954,6 +1139,9 @@ isOneToOne: false
 "register_document":
 { Args: { "p_expires_on"?: string,"p_file_name": string,"p_mime_type": string,"p_reference"?: string,"p_size_bytes": number,"p_storage_path": string,"p_type_code": string }; Returns: string
                            },
+"report_spot_review":
+{ Args: { "p_note"?: string,"p_reason": string,"p_review_id": string }; Returns: undefined
+                           },
 "request_account_deletion":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -963,11 +1151,20 @@ isOneToOne: false
 "required_documents_approved":
 { Args: { "p_coach_id": string }; Returns: boolean
                            },
+"reschedule_booking":
+{ Args: { "p_booking_id": string,"p_starts_at": string }; Returns: undefined
+                           },
 "respond_booking":
 { Args: { "p_action": string,"p_booking_id": string }; Returns: Database["public"]['Enums']["booking_status"]
                            },
 "sap_approved_coach_ids":
 { Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"save_spot_review":
+{ Args: { "p_body": string,"p_photos"?: (string)[],"p_rating": number,"p_venue_id": string }; Returns: string
+                           },
+"send_manual_reminder":
+{ Args: { "p_booking_id": string,"p_message": string }; Returns: string
                            },
 "slugify":
 { Args: { "p_text": string }; Returns: string
@@ -977,6 +1174,9 @@ isOneToOne: false
                            },
 "submit_coach_profile":
 { Args: Record<PropertyKey, never>; Returns: Database["public"]['Enums']["verification_status"]
+                           },
+"sync_booking_reminders":
+{ Args: { "p_booking_id": string }; Returns: undefined
                            },
 "unique_coach_slug":
 { Args: { "p_name": string,"p_self": string }; Returns: string

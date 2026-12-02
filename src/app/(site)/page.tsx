@@ -206,7 +206,7 @@ export default async function HomePage() {
         <div className="relative h-[560px] md:h-[620px]">
           <HomeMapTeaser center={place} coaches={coaches} venues={nearby} events={events} />
           {/* black holds under the headline, clears over the pins, and returns under the buttons */}
-          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,var(--color-black)_0%,var(--color-black)_27%,transparent_42%,transparent_58%,var(--color-black)_73%)] md:bg-[linear-gradient(to_right,var(--color-black)_0%,rgb(0_0_0/0.82)_34%,transparent_62%)]" />
+          <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,var(--color-base)_0%,var(--color-base)_27%,transparent_42%,transparent_58%,var(--color-base)_73%)] md:bg-[linear-gradient(to_right,var(--color-base)_0%,rgb(0_0_0/0.82)_34%,transparent_62%)]" />
           <Link href="/carte" aria-label={a.map.cta} tabIndex={-1} className="absolute inset-0" />
           <div className="pointer-events-none relative mx-auto flex h-full max-w-[1320px] flex-col justify-between px-6 py-12 md:px-8 md:py-16">
             <div>
@@ -222,7 +222,7 @@ export default async function HomePage() {
                   .filter((layer) => layer.count > 0)
                   .map((layer) => (
                     <li key={layer.key} className="shrink-0">
-                      <Link href={mapHref({ layer: layer.key })} className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 bg-black/70 px-4 text-[13.5px] font-medium text-ink2 backdrop-blur hover:border-ink">
+                      <Link href={mapHref({ layer: layer.key })} className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 bg-base/70 px-4 text-[13.5px] font-medium text-ink2 backdrop-blur hover:border-ink">
                         {layer.label}
                         <span className="tabular text-[12px] text-faint">{layer.count}</span>
                       </Link>
@@ -259,7 +259,7 @@ export default async function HomePage() {
 
       {/* ------------------------------------------------------------ BoldUP Pro: the invitation to coaches */}
       <section aria-labelledby="home-pro-title" className="mx-auto max-w-[1320px] px-6 pb-16 md:px-8 md:pb-24" data-testid="home-pro">
-        <div className="grid gap-10 rounded-[28px] bg-white px-6 py-10 text-black md:px-14 md:py-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
+        <div className="grid gap-10 rounded-[28px] bg-ink px-6 py-10 text-paper md:px-14 md:py-16 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
           <div>
             <p className="eyebrow flex items-center gap-2.5">
               <LogoMark size={28} />
@@ -268,13 +268,13 @@ export default async function HomePage() {
             <h2 id="home-pro-title" className="display mt-6 max-w-[13ch] text-[38px] md:text-[60px]">
               {a.pro.title}
             </h2>
-            <p className="mt-4 max-w-md text-[15.5px] leading-relaxed text-black/70">{a.pro.text}</p>
-            <Link href={coachHref} className={buttonClass({ size: "lg", className: "mt-8 !bg-black !text-white hover:!brightness-125 max-md:w-full" })} data-testid="home-pro-cta">
+            <p className="mt-4 max-w-md text-[15.5px] leading-relaxed text-paper/70">{a.pro.text}</p>
+            <Link href={coachHref} className={buttonClass({ size: "lg", className: "mt-8 !bg-base !text-ink hover:!brightness-125 max-md:w-full" })} data-testid="home-pro-cta">
               {user?.role === "coach" ? a.pro.ctaCoach : a.pro.cta}
               <ArrowRight size={17} aria-hidden />
             </Link>
           </div>
-          <ul className="divide-y divide-black/10 border-y border-black/10 text-[15px] font-medium">
+          <ul className="divide-y divide-paper/10 border-y border-paper/10 text-[15px] font-medium">
             {[a.pro.points.profile, a.pro.points.requests, a.pro.points.agenda].map((text) => (
               <li key={text} className="flex items-center gap-3 py-4">
                 <Check size={17} aria-hidden className="shrink-0" />

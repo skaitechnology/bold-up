@@ -109,7 +109,7 @@ export default async function EventPage({ params }: PageProps) {
     <>
       {/* ------------------------------------------------------------ hero */}
       <header className="bg-night relative isolate overflow-hidden border-b border-line">
-        <EventIcon kind={kind} size={460} className="absolute -right-20 -top-16 -z-10 hidden -rotate-12 text-white/[0.045] md:block" />
+        <EventIcon kind={kind} size={460} className="absolute -right-20 -top-16 -z-10 hidden -rotate-12 text-ink/[0.045] md:block" />
         <div className="mx-auto max-w-[1320px] px-6 pb-9 pt-6 md:px-8 md:pb-14 md:pt-9">
           <Link href="/evenements" className="press inline-flex min-h-9 items-center gap-2 text-[14px] font-medium text-muted transition-colors hover:text-ink">
             <ArrowLeft size={16} aria-hidden />

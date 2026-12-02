@@ -409,11 +409,11 @@ export function HomeFinder({
             <Search size={22} strokeWidth={2.4} aria-hidden className="shrink-0" />
             <span className="min-w-0 flex-1 truncate text-[16px] font-semibold md:text-[17px]">{summary || h.searchPrompt}</span>
             {activeCount && !open ? (
-              <span className="tabular flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-black/85 px-2 text-[12px] font-bold text-volt" title={h.activeFilters(activeCount)}>
+              <span className="tabular flex h-7 min-w-7 shrink-0 items-center justify-center rounded-full bg-base/85 px-2 text-[12px] font-bold text-volt" title={h.activeFilters(activeCount)}>
                 {activeCount}
               </span>
             ) : null}
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-black text-volt transition-transform duration-300 ease-spring group-hover:scale-105 md:h-14 md:w-14">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-base text-volt transition-transform duration-300 ease-spring group-hover:scale-105 md:h-14 md:w-14">
               {open ? <X size={22} aria-hidden /> : <ArrowRight size={22} aria-hidden />}
             </span>
           </button>

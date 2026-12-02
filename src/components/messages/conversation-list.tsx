@@ -55,7 +55,7 @@ export function ConversationList({
             >
               <span className="relative shrink-0">
                 <Avatar src={mediaUrl(conversation.otherPhotoPath)} name={conversation.otherName} size={50} />
-                {unread ? <span aria-hidden className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-volt ring-[3px] ring-black" /> : null}
+                {unread ? <span aria-hidden className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-volt ring-[3px] ring-base" /> : null}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline justify-between gap-3">

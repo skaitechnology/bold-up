@@ -32,7 +32,7 @@ export function BookingLauncher({
 
   return (
     <>
-      <div className="animate-fade-up fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-black/90 px-4 py-3 backdrop-blur-md md:bottom-0 lg:hidden">
+      <div className="animate-fade-up fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-30 border-t border-line bg-base/90 px-4 py-3 backdrop-blur-md md:bottom-0 lg:hidden">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-4">
           <div className="min-w-0 leading-none">
             {pricesHidden ? (

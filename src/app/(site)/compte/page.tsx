@@ -115,7 +115,7 @@ export default async function AccountPage() {
                     const reached = status.sessions >= tier.minSessions;
                     return (
                       <li key={tier.key} className="flex items-center gap-4 py-3.5" aria-current={current ? "step" : undefined}>
-                        <span aria-hidden className={current ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-volt text-black" : reached ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-black" : "h-7 w-7 shrink-0 rounded-full border border-line2"}>
+                        <span aria-hidden className={current ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-volt text-black" : reached ? "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-ink text-paper" : "h-7 w-7 shrink-0 rounded-full border border-line2"}>
                           {reached ? <Check size={15} strokeWidth={2.6} /> : null}
                         </span>
                         <span className="min-w-0 flex-1">
@@ -177,7 +177,7 @@ export default async function AccountPage() {
 
           {/* ------------------------------------------------------------ BoldUP Pro */}
           {user.role !== "admin" ? (
-            <section aria-labelledby="profile-coach" className="mt-9 rounded-[28px] bg-white p-6 text-black md:p-8" data-testid="profile-coach">
+            <section aria-labelledby="profile-coach" className="mt-9 rounded-[28px] bg-ink p-6 text-paper md:p-8" data-testid="profile-coach">
               <p className="eyebrow flex items-center gap-2.5">
                 <LogoMark size={26} />
                 BoldUP Pro
@@ -185,8 +185,8 @@ export default async function AccountPage() {
               <h2 id="profile-coach" className="display mt-5 text-[26px] md:text-[30px]">
                 {isCustomer ? x.coach.title : x.coach.own}
               </h2>
-              <p className="mt-2 max-w-sm text-[14.5px] leading-relaxed text-black/70">{isCustomer ? x.coach.text : x.coach.ownText}</p>
-              <Link href={isCustomer ? "/devenir-coach" : "/pro"} className={buttonClass({ className: "mt-6 !bg-black !text-white hover:!brightness-125 max-md:w-full" })} data-testid="profile-coach-cta">
+              <p className="mt-2 max-w-sm text-[14.5px] leading-relaxed text-paper/70">{isCustomer ? x.coach.text : x.coach.ownText}</p>
+              <Link href={isCustomer ? "/devenir-coach" : "/pro"} className={buttonClass({ className: "mt-6 !bg-base !text-ink hover:!brightness-125 max-md:w-full" })} data-testid="profile-coach-cta">
                 {isCustomer ? x.coach.cta : x.coach.ownCta}
                 <ArrowRight size={17} aria-hidden />
               </Link>

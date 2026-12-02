@@ -47,7 +47,7 @@ export default async function ProLayout({ children }: { children: ReactNode }) {
   const s = t.pro.shell;
 
   return (
-    <div className="min-h-dvh bg-black lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
+    <div className="min-h-dvh bg-base lg:grid lg:grid-cols-[264px_minmax(0,1fr)]">
       {/* desktop side navigation */}
       <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line px-4 py-6 lg:flex">
         <div className="px-2">
@@ -78,7 +78,7 @@ export default async function ProLayout({ children }: { children: ReactNode }) {
               className="press relative inline-flex h-10 w-10 items-center justify-center rounded-full text-muted hover:bg-sand hover:text-ink"
             >
               <Bell size={18} aria-hidden />
-              {counts.notifications > 0 ? <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-volt ring-2 ring-black" /> : null}
+              {counts.notifications > 0 ? <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-volt ring-2 ring-base" /> : null}
             </Link>
             <form action={signOutAction}>
               <button
@@ -97,7 +97,7 @@ export default async function ProLayout({ children }: { children: ReactNode }) {
 
       <div className="min-w-0">
         {/* phone top bar */}
-        <header className="sticky top-0 z-40 flex h-[60px] items-center justify-between border-b border-line bg-black/85 pl-5 pr-2.5 backdrop-blur-xl lg:hidden">
+        <header className="sticky top-0 z-40 flex h-[60px] items-center justify-between border-b border-line bg-base/85 pl-5 pr-2.5 backdrop-blur-xl lg:hidden">
           <Logo pro href="/pro" size="sm" />
           <ProHeaderLinks counts={counts} />
         </header>

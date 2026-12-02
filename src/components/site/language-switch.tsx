@@ -37,7 +37,7 @@ export function LanguageSwitch({ className }: { /** Kept for callers written bef
             }}
             className={clsx(
               "press inline-flex h-7 min-w-9 items-center justify-center rounded-full px-2.5 uppercase tracking-[0.08em] focus-visible:!rounded-full",
-              active ? "bg-white text-black" : "text-muted hover:text-ink",
+              active ? "bg-ink text-paper" : "text-muted hover:text-ink",
             )}
           >
             {code}

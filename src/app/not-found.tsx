@@ -9,7 +9,7 @@ export default async function NotFound() {
     <main className="bg-night relative isolate flex min-h-dvh flex-col overflow-hidden px-6 py-6 md:px-12 md:py-8">
       <Logo />
       {/* the figure is the decoration: very large, very faint, behind the message */}
-      <p aria-hidden className="stat pointer-events-none absolute left-1/2 top-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 select-none text-[52vw] text-white/[0.045] md:text-[420px]">
+      <p aria-hidden className="stat pointer-events-none absolute left-1/2 top-1/2 -z-10 -translate-x-1/2 -translate-y-1/2 select-none text-[52vw] text-ink/[0.045] md:text-[420px]">
         404
       </p>
       <div className="flex flex-1 flex-col items-center justify-center py-16 text-center">

@@ -26,14 +26,14 @@ export function HomeSearch({ sports }: { sports: Sport[] }) {
         event.preventDefault();
         router.push(buildSearchUrl({ sport: sport || null, place }));
       }}
-      className="flex flex-col gap-2 rounded-[28px] bg-white/10 p-2 ring-1 ring-white/20 backdrop-blur-md md:flex-row md:items-center md:rounded-full"
+      className="flex flex-col gap-2 rounded-[28px] bg-ink/10 p-2 ring-1 ring-white/20 backdrop-blur-md md:flex-row md:items-center md:rounded-full"
     >
       <label className="relative flex-1">
         <span className="sr-only">{h.searchSport}</span>
         <select
           value={sport}
           onChange={(event) => setSport(event.target.value)}
-          className="h-12 w-full appearance-none rounded-2xl bg-white px-4 text-[16px] font-medium text-black outline-none md:rounded-full md:text-[15px]"
+          className="h-12 w-full appearance-none rounded-2xl bg-ink px-4 text-[16px] font-medium text-paper outline-none md:rounded-full md:text-[15px]"
           data-testid="home-sport"
         >
           <option value="">{h.allSports}</option>

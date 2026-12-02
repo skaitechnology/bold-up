@@ -61,7 +61,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-40 border-b border-line bg-black/85 backdrop-blur-xl lg:hidden">
+        <header className="sticky top-0 z-40 border-b border-line bg-base/85 backdrop-blur-xl lg:hidden">
           <div className="flex h-14 items-center justify-between gap-3 px-4">
             <span className="flex min-w-0 items-center gap-2.5">
               <Logo href="/admin" size="sm" />

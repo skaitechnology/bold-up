@@ -82,9 +82,9 @@ export function ImprintButton({ clientId, clientName, policy }: { clientId: stri
         )}
       >
         <CreditCard size={18} aria-hidden />
-        {state === "sent" ? <span aria-hidden className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-volt ring-2 ring-black" /> : null}
+        {state === "sent" ? <span aria-hidden className="absolute right-0 top-0 h-2.5 w-2.5 rounded-full bg-volt ring-2 ring-base" /> : null}
         {state === "received" ? (
-          <span aria-hidden className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white text-black ring-2 ring-black">
+          <span aria-hidden className="absolute -right-0.5 -top-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-ink text-paper ring-2 ring-base">
             <Check size={10} strokeWidth={4} />
           </span>
         ) : null}

@@ -18,14 +18,14 @@ export function DateTile({ dateKey, locale, size = "md", className }: { dateKey:
   return (
     <span
       className={clsx(
-        "flex shrink-0 flex-col items-center justify-center bg-white text-black",
+        "flex shrink-0 flex-col items-center justify-center bg-ink text-paper",
         size === "lg" ? "h-[104px] w-[92px] gap-1 rounded-[22px]" : "h-[72px] w-[62px] gap-0.5 rounded-[18px]",
         className,
       )}
     >
-      <span className={clsx("font-bold uppercase leading-none tracking-[0.14em] text-black/55", size === "lg" ? "text-[12px]" : "text-[10px]")}>{month}</span>
+      <span className={clsx("font-bold uppercase leading-none tracking-[0.14em] text-paper/55", size === "lg" ? "text-[12px]" : "text-[10px]")}>{month}</span>
       <span className={clsx("stat", size === "lg" ? "text-[44px]" : "text-[30px]")}>{day}</span>
-      <span className={clsx("font-semibold uppercase leading-none tracking-[0.08em] text-black/55", size === "lg" ? "text-[11px]" : "text-[9.5px]")}>{weekday}</span>
+      <span className={clsx("font-semibold uppercase leading-none tracking-[0.08em] text-paper/55", size === "lg" ? "text-[11px]" : "text-[9.5px]")}>{weekday}</span>
     </span>
   );
 }

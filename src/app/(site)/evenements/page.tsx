@@ -93,7 +93,7 @@ export default async function EventsPage({ searchParams }: PageProps) {
           {next ? (
             <Link
               href={`/evenement/${next.slug}`}
-              className="press animate-fade-up group hidden rounded-[28px] border border-line2 bg-black/60 p-6 backdrop-blur transition-colors hover:border-volt-line focus-visible:!rounded-[28px] lg:block"
+              className="press animate-fade-up group hidden rounded-[28px] border border-line2 bg-base/60 p-6 backdrop-blur transition-colors hover:border-volt-line focus-visible:!rounded-[28px] lg:block"
               style={{ animationDelay: "240ms" }}
               data-testid="event-next"
             >
@@ -218,7 +218,7 @@ export default async function EventsPage({ searchParams }: PageProps) {
                 {groups.map((group) => (
                   <section key={group.key} aria-label={group.label ?? e.listTitle}>
                     {group.label ? (
-                      <h2 className="eyebrow sticky top-[64px] z-10 -mx-6 border-b border-line bg-black/90 px-6 py-3 text-ink2 backdrop-blur md:top-[72px] md:mx-0 md:px-0">
+                      <h2 className="eyebrow sticky top-[64px] z-10 -mx-6 border-b border-line bg-base/90 px-6 py-3 text-ink2 backdrop-blur md:top-[72px] md:mx-0 md:px-0">
                         <span className="capitalize-first inline-block">{group.label}</span> <span className="tabular ml-1.5 text-faint">{group.events.length}</span>
                       </h2>
                     ) : null}

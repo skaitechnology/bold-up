@@ -219,7 +219,7 @@ export default async function CoachProfilePage({ params, searchParams }: PagePro
           <div className="flex flex-wrap items-center gap-2">
             {isPublic ? <VerifiedBadge label={t.common.verifiedLong} /> : <Badge tone="warn">{t.common.verificationStatus[coach.verification_status]}</Badge>}
             {coach.sap_approved ? (
-              <Badge tone="neutral" icon={BadgePercent} className="!bg-white !text-black" data-testid="sap-badge" title={c.sapHint}>
+              <Badge tone="neutral" icon={BadgePercent} className="!bg-ink !text-paper" data-testid="sap-badge" title={c.sapHint}>
                 {c.sapBadge}
               </Badge>
             ) : null}

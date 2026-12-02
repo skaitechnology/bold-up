@@ -40,7 +40,7 @@ export function MessagesScreen({
         <ConversationList conversations={conversations} basePath={basePath} activeId={active?.conversation.id} t={t} locale={locale} emptyText={emptyText} />
       </div>
       {active ? (
-        <section className="flex min-h-0 flex-col overflow-hidden bg-black md:rounded-[24px] md:border md:border-line">
+        <section className="flex min-h-0 flex-col overflow-hidden bg-base md:rounded-[24px] md:border md:border-line">
           <header className="flex items-center gap-3 border-b border-line px-3 py-3 md:px-5">
             <Link href={basePath} aria-label={m.back} className="press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink transition-colors hover:bg-sand focus-visible:!rounded-full lg:hidden">
               <ArrowLeft size={20} aria-hidden />

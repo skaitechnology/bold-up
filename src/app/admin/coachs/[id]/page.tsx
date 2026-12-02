@@ -138,7 +138,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                             href={`/api/documents/${document.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="press inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-black transition-colors hover:bg-ink3 focus-visible:!rounded-full"
+                            className="press inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-[14px] font-semibold text-paper transition-colors hover:bg-ink3 focus-visible:!rounded-full"
                             data-testid="open-document"
                           >
                             <ExternalLink size={16} aria-hidden />
@@ -299,7 +299,7 @@ export default async function AdminCoachPage({ params }: { params: Promise<{ id:
                   const subject = event.scope === "profile" ? t.pro.documents.profileEvent : document ? typeName(document.type_code) : event.scope === "document" && event.note ? typeName(event.note) : "";
                   return (
                     <li key={event.id} className="relative flex gap-3 text-[14px]">
-                      <span aria-hidden className={event.actor_role === "admin" ? "absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-volt ring-4 ring-black" : "absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-line2 ring-4 ring-black"} />
+                      <span aria-hidden className={event.actor_role === "admin" ? "absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-volt ring-4 ring-base" : "absolute -left-[24.5px] top-[7px] h-2 w-2 rounded-full bg-line2 ring-4 ring-base"} />
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink2">
                           <span className="font-medium text-ink">{event.is_internal ? a.externalCheck : eventLabel(event.to_status)}</span>

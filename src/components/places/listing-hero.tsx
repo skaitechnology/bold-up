@@ -26,7 +26,7 @@ export function ListingHero({
 }) {
   return (
     <section className="bg-night relative isolate overflow-hidden border-b border-line">
-      <span aria-hidden className="absolute -bottom-16 right-[-40px] -z-10 text-white/[0.05] md:right-[6%]">
+      <span aria-hidden className="absolute -bottom-16 right-[-40px] -z-10 text-ink/[0.05] md:right-[6%]">
         <PlaceIcon category={category} size={380} />
       </span>
       <div className="mx-auto max-w-[1320px] px-6 pb-10 pt-10 md:px-8 md:pb-16 md:pt-16">

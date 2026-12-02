@@ -19,7 +19,7 @@ export function EyeToggle({ hidden, onToggle, testId }: { hidden: boolean; onTog
       data-testid={testId}
       className={clsx(
         "press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border",
-        hidden ? "border-white bg-white text-black" : "border-line2 text-muted hover:border-ink hover:text-ink",
+        hidden ? "border-ink bg-ink text-paper" : "border-line2 text-muted hover:border-ink hover:text-ink",
       )}
     >
       {hidden ? <EyeOff size={17} aria-hidden /> : <Eye size={17} aria-hidden />}
@@ -41,7 +41,7 @@ export function SkipToggle({ skipped, onToggle, testId }: { skipped: boolean; on
       data-testid={testId}
       className={clsx(
         "press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border",
-        skipped ? "border-white bg-white text-black" : "border-dashed border-line2 text-muted hover:border-ink hover:text-ink",
+        skipped ? "border-ink bg-ink text-paper" : "border-dashed border-line2 text-muted hover:border-ink hover:text-ink",
       )}
     >
       <X size={17} aria-hidden />
@@ -226,7 +226,7 @@ export function ProSwitch({
       <span
         className={clsx(
           "absolute left-[3px] top-1/2 h-[22px] w-[22px] -translate-y-1/2 rounded-full transition-transform duration-200 ease-spring",
-          checked ? "translate-x-6 bg-black" : "bg-white",
+          checked ? "translate-x-6 bg-black" : "bg-ink",
         )}
       />
     </button>

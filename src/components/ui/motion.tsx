@@ -96,7 +96,7 @@ export function Meter({ value, max = 100, label, className, tone = "volt" }: { v
       className={clsx("h-2 w-full overflow-hidden rounded-full bg-sand2", className)}
     >
       <div
-        className={clsx("h-full rounded-full transition-[width] duration-[1100ms] ease-out-soft", tone === "volt" ? "bg-volt" : "bg-white")}
+        className={clsx("h-full rounded-full transition-[width] duration-[1100ms] ease-out-soft", tone === "volt" ? "bg-volt" : "bg-ink")}
         style={{ width: seen ? `${pct}%` : "0%" }}
       />
     </div>

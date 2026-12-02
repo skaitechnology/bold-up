@@ -40,7 +40,7 @@ export function AdminNav({ pending, orientation }: { pending: number; orientatio
                   ? "bg-sand font-semibold text-ink"
                   : "text-muted hover:bg-paper hover:text-ink"
                 : active
-                  ? "border-ink3 bg-white font-semibold text-black"
+                  ? "border-ink3 bg-ink font-semibold text-paper"
                   : "border-line2 text-ink2",
             )}
           >

@@ -94,7 +94,7 @@ export default async function NotificationsPage() {
                       <Link href={href} className="press group flex items-center gap-4 py-4 focus-visible:!rounded-2xl" data-testid="notification" data-unread={fresh ? "true" : undefined}>
                         <span className={clsx("relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border", fresh ? "border-volt-line bg-volt-soft text-volt" : "border-line bg-sand text-muted")}>
                           <Icon size={19} strokeWidth={1.9} aria-hidden />
-                          {fresh ? <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-volt ring-[3px] ring-black" /> : null}
+                          {fresh ? <span aria-hidden className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-volt ring-[3px] ring-base" /> : null}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className={clsx("block text-[14.5px] leading-snug", fresh ? "font-semibold text-ink" : "text-ink2")}>{notificationText(item, t, documentName)}</span>

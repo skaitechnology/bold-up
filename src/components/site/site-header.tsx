@@ -22,7 +22,7 @@ function IconLink({ href, label, unread, unreadLabel, children }: { href: string
       className="press relative inline-flex h-10 w-10 items-center justify-center rounded-full text-ink2 transition-colors hover:bg-sand hover:text-ink focus-visible:!rounded-full"
     >
       {children}
-      {unread > 0 ? <span aria-hidden className="animate-scale-in absolute right-[9px] top-[9px] h-[9px] w-[9px] rounded-full bg-volt ring-2 ring-black" data-testid="unread-dot" /> : null}
+      {unread > 0 ? <span aria-hidden className="animate-scale-in absolute right-[9px] top-[9px] h-[9px] w-[9px] rounded-full bg-volt ring-2 ring-base" data-testid="unread-dot" /> : null}
     </Link>
   );
 }
@@ -41,7 +41,7 @@ export async function SiteHeader() {
   const proHref = isCoach ? "/pro" : user ? "/devenir-coach" : "/inscription?role=coach";
 
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-black/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-40 border-b border-line bg-base/80 backdrop-blur-xl">
       <a
         href="#contenu"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-3 focus:z-50 focus:rounded-full focus:bg-volt focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-black"

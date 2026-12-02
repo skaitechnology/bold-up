@@ -122,13 +122,13 @@ export function ActivityView({ week, coachedDays }: { week: ActivityDay[]; coach
                       <span
                         className={clsx(
                           "relative flex aspect-square w-full max-w-10 items-center justify-center rounded-full text-[12px] font-semibold tabular",
-                          active ? (isToday ? "bg-volt text-black" : "bg-white text-black") : "border border-line2 text-faint",
+                          active ? (isToday ? "bg-volt text-black" : "bg-ink text-paper") : "border border-line2 text-faint",
                         )}
                       >
                         {day.minutes}
                         {/* a real session with a coach that day */}
                         {coachedDays.includes(day.key) ? (
-                          <span className="absolute -right-1 -top-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-black text-volt ring-1 ring-volt-line" title={a.week.withCoach}>
+                          <span className="absolute -right-1 -top-1 flex h-[18px] w-[18px] items-center justify-center rounded-full bg-base text-volt ring-1 ring-volt-line" title={a.week.withCoach}>
                             <Dumbbell size={10} aria-hidden />
                             <span className="sr-only">{a.week.withCoach}</span>
                           </span>

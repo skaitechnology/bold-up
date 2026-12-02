@@ -69,7 +69,7 @@ export function PreviewVisual({ item, size = 56 }: { item: PreviewItem; size?: n
   }
   if (item.type === "event") {
     return (
-      <span className="flex shrink-0 flex-col items-center justify-center rounded-[16px] bg-white leading-none text-black" style={box}>
+      <span className="flex shrink-0 flex-col items-center justify-center rounded-[16px] bg-ink leading-none text-paper" style={box}>
         <span className="stat text-[22px]">{Number(item.event.startsOn.slice(8))}</span>
         <span className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.08em]">{shortDate(item.event.startsOn, locale).replace(/^\d+\s*/, "").replace(".", "")}</span>
       </span>

@@ -160,7 +160,7 @@ export function Switch({
           className="peer sr-only"
         />
         <span className="h-7 w-12 rounded-full bg-line2 transition-colors duration-200 ease-out-soft peer-checked:bg-volt peer-focus-visible:ring-4 peer-focus-visible:ring-volt/25" />
-        <span className="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white transition-[transform,background-color] duration-300 ease-spring peer-checked:translate-x-5 peer-checked:bg-black" />
+        <span className="absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-[transform,background-color] duration-300 ease-spring peer-checked:translate-x-5 peer-checked:bg-black" />
       </span>
     </label>
   );

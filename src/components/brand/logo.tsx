@@ -30,7 +30,7 @@ export function Wordmark({ className, pro }: { className?: string; pro?: boolean
   return (
     <span className={clsx("inline-flex items-center gap-2 whitespace-nowrap", className)}>
       <span className="font-display font-extrabold tracking-[-0.03em] [font-stretch:112%]">
-        <span className="text-white">Bold</span>
+        <span className="text-ink">Bold</span>
         <span className="text-volt">UP</span>
       </span>
       {pro ? <span className="rounded-full bg-volt-soft px-2 py-[3px] text-[0.42em] font-bold uppercase leading-none tracking-[0.14em] text-volt ring-1 ring-inset ring-volt-line">Pro</span> : null}

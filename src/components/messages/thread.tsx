@@ -184,7 +184,7 @@ export function Thread({ conversationId, userId, initial }: { conversationId: st
           event.preventDefault();
           send();
         }}
-        className="border-t border-line bg-black px-3 pb-3 pt-3 md:px-5"
+        className="border-t border-line bg-base px-3 pb-3 pt-3 md:px-5"
       >
         <div className="flex items-end gap-2">
           <label className="sr-only" htmlFor="message-input">

@@ -10,7 +10,7 @@
    "paper" is the surface, "ink" is what is written on it. On this dark theme the surface
    is black and the ink is white. */
 
-@theme inline {
+@theme {
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-display: "Archivo Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 
@@ -33,6 +33,16 @@
   --color-ink3: #d9d9d6;
   --color-muted: #a1a19c;
   --color-faint: #6f6f6b;
+
+  /* volt as ink: words, hairlines, strokes. Same volt on black, a deep volt on white (contrast) */
+  --color-volt-text: #c2f53f;
+  --text-color-volt: var(--color-volt-text);
+  --border-color-volt: var(--color-volt-edge);
+  --ring-color-volt: var(--color-volt-edge);
+  --outline-color-volt: var(--color-volt-edge);
+  --fill-volt: var(--color-volt-edge);
+  --stroke-volt: var(--color-volt-edge);
+  --color-volt-edge: #c2f53f;
 
   /* volt in its working forms */
   --color-volt-ink: #000000;
@@ -88,12 +98,119 @@
 }
 
 :root {
-  color-scheme: dark;
-  /* names kept from earlier versions. No multicolour gradient any more: volt, flat. */
   --gradient-bold: linear-gradient(var(--color-volt), var(--color-volt));
   --gradient-vivid: linear-gradient(var(--color-volt), var(--color-volt));
-  /* the one allowed atmosphere: a faint volt glow rising from black */
-  --gradient-night: radial-gradient(90% 70% at 85% -10%, rgb(194 245 63 / 0.16), transparent 60%), var(--color-black);
+}
+
+/* ---------- the two themes ----------
+   `data-theme` is on <html> (read from the bu_theme cookie, see lib/theme.ts). It can also be
+   put on any block: data-theme="dark" keeps what sits on a photograph white on black, whatever
+   the theme of the page. Light is designed on its own: grey page surfaces, soft shadows for
+   depth, black words, volt as a fill; volt never carries words on white (--color-volt-text). */
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-base: #000000;
+  --color-paper: #0b0b0b;
+  --color-sand: #141414;
+  --color-sand2: #1d1d1d;
+  --color-line: #232323;
+  --color-line2: #383838;
+  --color-ink: #ffffff;
+  --color-ink2: #ececea;
+  --color-ink3: #d9d9d6;
+  --color-muted: #a1a19c;
+  --color-faint: #6f6f6b;
+  --color-volt-text: #c2f53f;
+  --color-volt-edge: #c2f53f;
+  --color-volt-ink: #000000;
+  --color-volt-dim: #9bc62f;
+  --color-volt-soft: rgb(194 245 63 / 0.12);
+  --color-volt-line: rgb(194 245 63 / 0.38);
+  --color-flame: #c2f53f;
+  --color-flame-strong: #c2f53f;
+  --color-flame-soft: rgb(194 245 63 / 0.12);
+  --color-pulse: #c2f53f;
+  --color-pulse-strong: #c2f53f;
+  --color-violet: #c2f53f;
+  --color-violet-soft: rgb(194 245 63 / 0.12);
+  --color-sky: #c2f53f;
+  --color-gold: #c2f53f;
+  --color-gold-ink: #c2f53f;
+  --color-gold-soft: rgb(194 245 63 / 0.12);
+  --color-gold-line: rgb(194 245 63 / 0.38);
+  --color-success: #c2f53f;
+  --color-success-soft: rgb(194 245 63 / 0.12);
+  --color-warn: #ececea;
+  --color-warn-soft: #232323;
+  --color-danger: #ff6b5e;
+  --color-danger-soft: rgb(255 107 94 / 0.13);
+  --color-scrim: rgb(0 0 0 / 0.72);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-lift: 0 0 0 1px rgb(255 255 255 / 0.09), 0 18px 40px -18px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.1), 0 30px 80px -20px rgb(0 0 0 / 0.95);
+  --shadow-glow: 0 0 0 1px rgb(194 245 63 / 0.35), 0 10px 34px -10px rgb(194 245 63 / 0.55);
+  --color-page: #000000;
+  --gradient-night: radial-gradient(90% 70% at 85% -10%, rgb(194 245 63 / 0.16), transparent 60%), #000000;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --color-base: #ffffff;
+  --color-paper: #ffffff;
+  --color-sand: #f4f4f2;
+  --color-sand2: #eaeae7;
+  --color-line: #e4e4e0;
+  --color-line2: #cbcbc6;
+  --color-ink: #0b0b0b;
+  --color-ink2: #262624;
+  --color-ink3: #3c3c39;
+  --color-muted: #5c5c58;
+  --color-faint: #73736e;
+  --color-volt-text: #4a6b00;
+  --color-volt-edge: #7fae0c;
+  --color-volt-ink: #000000;
+  --color-volt-dim: #7fae0c;
+  --color-volt-soft: rgb(194 245 63 / 0.3);
+  --color-volt-line: rgb(127 174 12 / 0.6);
+  --color-flame: #c2f53f;
+  --color-flame-strong: #4a6b00;
+  --color-flame-soft: rgb(194 245 63 / 0.3);
+  --color-pulse: #c2f53f;
+  --color-pulse-strong: #4a6b00;
+  --color-violet: #4a6b00;
+  --color-violet-soft: rgb(194 245 63 / 0.3);
+  --color-sky: #4a6b00;
+  --color-gold: #4a6b00;
+  --color-gold-ink: #4a6b00;
+  --color-gold-soft: rgb(194 245 63 / 0.3);
+  --color-gold-line: rgb(127 174 12 / 0.6);
+  --color-success: #4a6b00;
+  --color-success-soft: rgb(194 245 63 / 0.3);
+  --color-warn: #262624;
+  --color-warn-soft: #eaeae7;
+  --color-danger: #c22a1c;
+  --color-danger-soft: rgb(194 42 28 / 0.09);
+  --color-scrim: rgb(20 20 18 / 0.5);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.05);
+  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.05), 0 18px 40px -20px rgb(0 0 0 / 0.22);
+  --shadow-pop: 0 0 0 1px rgb(0 0 0 / 0.06), 0 30px 80px -24px rgb(0 0 0 / 0.32);
+  --shadow-glow: 0 10px 30px -12px rgb(127 174 12 / 0.6);
+  --color-page: #ffffff;
+  --gradient-night: radial-gradient(90% 70% at 85% -10%, rgb(194 245 63 / 0.42), transparent 60%), #f7f7f5;
+}
+/* a block that keeps its own theme also keeps its own words */
+[data-theme="dark"]:not(html),
+[data-theme="light"]:not(html) {
+  color: var(--color-ink2);
+}
+/* on white, cards and raised surfaces get depth from a soft shadow */
+[data-theme="light"] .card {
+  box-shadow: var(--shadow-card);
+}
+/* a change of theme: the whole page cross-fades once */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
 }
 
 @keyframes bu-fade-up {
@@ -189,13 +306,13 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--color-volt);
+  outline: 2px solid var(--color-volt-edge);
   outline-offset: 2px;
 }
 /* on a volt surface the focus ring has to be the other brand colour */
 .bg-volt:focus-visible,
 .bg-bold:focus-visible {
-  outline-color: var(--color-white);
+  outline-color: var(--color-ink);
 }
 
 /* ---------- tone system ----------
@@ -209,7 +326,7 @@ body {
 [data-tone] {
   --tone: var(--color-volt);
   --tone-soft: var(--color-volt-soft);
-  --tone-ink: var(--color-volt);
+  --tone-ink: var(--color-volt-text);
   --tone-on: var(--color-black);
 }
 /* places that are simply listed (not partners) step back */
@@ -227,7 +344,7 @@ body {
 [data-tone="partner"] {
   --tone: var(--color-volt);
   --tone-soft: var(--color-volt-soft);
-  --tone-ink: var(--color-volt);
+  --tone-ink: var(--color-volt-text);
   --tone-on: var(--color-black);
 }
 /* what a cluster bubble holds: people in volt, everything else in greys */
@@ -284,10 +401,10 @@ body {
 }
 /* headline accent: <span class="text-bold-gradient">COACH</span> is volt, flat */
 @utility text-bold-gradient {
-  color: var(--color-volt);
+  color: var(--color-volt-text);
 }
 @utility text-flame-gradient {
-  color: var(--color-volt);
+  color: var(--color-volt-text);
 }
 /* a hairline card on black */
 @utility card {
@@ -1123,7 +1240,7 @@ html:has(dialog.bu-dialog[open]) {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  background: var(--color-black);
+  background: #000;
   pointer-events: none;
   animation: bu-splash-out 460ms var(--ease-in-out-soft) 1700ms both;
 }

@@ -71,7 +71,7 @@ export function ProTabBar() {
     { key: "profile", href: "/pro/profil", label: s.profile, icon: UserRound },
   ] as const;
   return (
-    <nav aria-label={s.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-black/85 pb-safe backdrop-blur-xl lg:hidden" data-testid="pro-tab-bar">
+    <nav aria-label={s.menu} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-base/85 pb-safe backdrop-blur-xl lg:hidden" data-testid="pro-tab-bar">
       <ul className="mx-auto flex max-w-md items-stretch justify-around px-2">
         {tabs.map((tab) => {
           const active = tab.key === current;
@@ -130,7 +130,7 @@ export function ProHeaderLinks({ counts }: { counts: ProCounts }) {
           >
             <link.icon size={20} strokeWidth={1.9} aria-hidden />
             {link.count > 0 ? (
-              <span className="absolute right-1 top-1 inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-volt px-1 text-[10px] font-bold tabular text-black ring-2 ring-black">
+              <span className="absolute right-1 top-1 inline-flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-volt px-1 text-[10px] font-bold tabular text-black ring-2 ring-base">
                 {link.count > 9 ? "9+" : link.count}
               </span>
             ) : null}

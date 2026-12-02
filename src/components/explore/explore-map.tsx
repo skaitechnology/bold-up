@@ -431,7 +431,7 @@ export function ExploreMap({ coaches, venues, events, sports, today, favorites =
                       key={item.id}
                       onClick={() => choose(item.id)}
                       visual={
-                        <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[16px] bg-white leading-none text-black">
+                        <span className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-[16px] bg-ink leading-none text-paper">
                           <span className="stat text-[21px]">{Number(event.startsOn.slice(8))}</span>
                           <span className="mt-1 text-[9.5px] font-bold uppercase tracking-[0.08em]">{shortDate(event.startsOn, locale).replace(/^\d+\s*/, "").replace(".", "")}</span>
                         </span>
@@ -490,7 +490,7 @@ export function ExploreMap({ coaches, venues, events, sports, today, favorites =
                   visual={
                     <span className="wordmark relative flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-volt text-[21px] text-black">
                       {shop.initials}
-                      <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-black text-white ring-[1.5px] ring-volt">
+                      <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-base text-ink ring-[1.5px] ring-volt">
                         <Globe size={11} aria-hidden />
                       </span>
                     </span>

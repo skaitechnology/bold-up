@@ -77,7 +77,7 @@ export function IdfMap({ value, onChange, invalid }: { value: readonly IdfDepart
       strokeWidth: 7,
       strokeLinejoin: "round" as const,
       className: clsx(
-        "cursor-pointer outline-none transition-colors duration-200 focus-visible:stroke-white",
+        "cursor-pointer outline-none transition-colors duration-200 focus-visible:stroke-ink",
         on ? "fill-volt stroke-volt" : "fill-sand2 stroke-sand2 hover:fill-line2 hover:stroke-line2",
       ),
     };
