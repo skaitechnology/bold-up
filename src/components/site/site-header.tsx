@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight, Bell, MessageCircle } from "lucide-react";
+import { Bell, MessageCircle } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
 import { ButtonLink } from "@/components/ui/button";
@@ -7,7 +7,6 @@ import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { getShellData } from "@/lib/data/shell";
 import { getI18n } from "@/lib/i18n/server";
 import { NavLink } from "./nav-link";
-import { ProMark } from "./site-pro-mark";
 import { SoonItem } from "./soon-item";
 import { UserMenu } from "./user-menu";
 
@@ -27,14 +26,14 @@ function IconLink({ href, label, unread, unreadLabel, children }: { href: string
 }
 
 /**
- * Header of BoldUP (the athletes' side). Desktop: the map and the search first, then events and
- * the agenda. Phones keep the logo (home), the theme and the inboxes: sections are in the tab bar.
+ * Header of BoldUP (the athletes' side). Desktop: Explorer and the search first, then the agenda
+ * and « Nouveautés ». BoldUP Pro is reached from the footer and the account menu. Phones keep the
+ * logo (home), the theme and the inboxes: sections, the account included, are in the tab bar.
  */
 export async function SiteHeader() {
   const [{ t }, { user, unreadNotifications, unreadMessages }] = await Promise.all([getI18n(), getShellData()]);
   const nav = t.common.nav;
   const isCoach = user?.role === "coach";
-  const proHref = isCoach ? "/pro" : user ? "/devenir-coach" : "/inscription?role=coach";
 
   return (
     <header className="sticky top-0 z-40 border-b border-line bg-base/80 backdrop-blur-xl">
@@ -51,9 +50,6 @@ export async function SiteHeader() {
           <NavLink href="/recherche" match={["/recherche", "/coach"]}>
             {t.search.nav.search}
           </NavLink>
-          <NavLink href="/evenements" match={["/evenements", "/evenement"]}>
-            {nav.events}
-          </NavLink>
           {user?.role === "customer" ? (
             <NavLink href="/reservations" className="hidden lg:inline-flex">
               {nav.agenda}
@@ -63,20 +59,6 @@ export async function SiteHeader() {
         </nav>
 
         <div className="ml-auto flex items-center gap-1.5">
-          {user?.role !== "admin" ? (
-            <Link
-              href={proHref}
-              aria-label={isCoach ? nav.proOpen : nav.proJoin}
-              className="press group mr-1.5 hidden h-10 shrink-0 items-center gap-2.5 rounded-full border border-line2 pl-4 pr-3 transition-colors hover:border-volt-line focus-visible:!rounded-full xl:inline-flex"
-              data-testid="pro-entry"
-            >
-              {isCoach ? null : (
-                <span className="whitespace-nowrap text-[12.5px] font-medium text-muted transition-colors group-hover:text-ink2">{nav.proQuestion}</span>
-              )}
-              <ProMark className="text-[14.5px]" />
-              <ArrowUpRight size={15} aria-hidden className="text-muted transition-[color,translate] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-volt" />
-            </Link>
-          ) : null}
           <ThemeToggle />
           {user ? (
             <>
@@ -100,11 +82,6 @@ export async function SiteHeader() {
               <span className="hidden lg:block">
                 <ButtonLink href="/inscription" size="sm">
                   {nav.signup}
-                </ButtonLink>
-              </span>
-              <span className="lg:hidden">
-                <ButtonLink href="/connexion" size="sm">
-                  {nav.login}
                 </ButtonLink>
               </span>
             </>

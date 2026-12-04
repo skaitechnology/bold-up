@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { isOwnPhotoPath, REPORT_REASONS, REVIEW_BODY_MAX, REVIEW_NOTE_MAX, REVIEW_PHOTOS_MAX } from "@/components/reviews/model";
+import { isOwnPhotoPath, REPORT_REASONS, REVIEW_BODY_MAX, REVIEW_NOTE_MAX, REVIEW_PHOTOS_MAX, type MyReview, type SpotRating, type SpotReview } from "@/components/reviews/model";
 import { getSessionUser } from "@/lib/auth/session";
+import { getMySpotReview, getSpotReviews } from "@/lib/data/reviews";
 import { fail, ok, toErrorCode, type ActionResult } from "@/lib/errors";
 import { allow } from "@/lib/rate-limit";
 import { createClient } from "@/lib/supabase/server";
@@ -15,7 +16,16 @@ import { createClient } from "@/lib/supabase/server";
 function refreshSpots() {
   revalidatePath("/street-workout");
   revalidatePath("/street-workout/[slug]", "page");
+  revalidatePath("/carte");
   revalidatePath("/admin/avis");
+}
+
+/** What the sheet of a spot shows in Explorer: the average, the two latest reviews, and the visitor's own. Reads only. */
+export async function spotReviewsPreviewAction(venueId: string): Promise<{ signedIn: boolean; rating: SpotRating | null; latest: SpotReview[]; mine: MyReview | null; userId: string | null } | null> {
+  if (!z.uuid().safeParse(venueId).success) return null;
+  const user = await getSessionUser();
+  const [{ rating, reviews }, mine] = await Promise.all([getSpotReviews(venueId), user ? getMySpotReview(venueId, user.id) : null]);
+  return { signedIn: Boolean(user), userId: user?.id ?? null, rating, latest: reviews.slice(0, 2), mine };
 }
 
 const saveSchema = z.object({

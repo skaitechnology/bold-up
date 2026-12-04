@@ -7,6 +7,7 @@ import { PlaceIcon } from "@/components/brand/kind-icon";
 import { DemoBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { demoCodeMatrix, demoOfferCode, type OnlineShop } from "@/lib/demo/partners";
+import { SpotReviewSummary } from "@/components/reviews/spot-review-summary";
 import { isPlaceFeature, placeHref } from "@/lib/domain";
 import { monogram } from "@/lib/explore";
 import { formatDistance } from "@/lib/format";
@@ -117,7 +118,7 @@ function OnlineDetails({ shop, offerOpen, onOffer }: { shop: OnlineShop; offerOp
 /** Where distances are measured from: the visitor's own position, or the town they searched. */
 export type DistanceFrom = { me: boolean; name: string };
 
-function PlaceDetails({ place, sportName, from }: { place: MapPlace; sportName: (slug: string) => string; from: DistanceFrom | null }) {
+function PlaceDetails({ place, sportName, from, resumeReview }: { place: MapPlace; sportName: (slug: string) => string; from: DistanceFrom | null; resumeReview: boolean }) {
   const { t, locale } = useI18n();
   const m = t.map.sheet;
   const photo = mediaUrl(place.photoPath, "venue-media");
@@ -147,6 +148,8 @@ function PlaceDetails({ place, sportName, from }: { place: MapPlace; sportName: 
       </div>
       ) : null}
 
+      {place.category === "street_workout" ? <SpotReviewSummary key={place.id} venueId={place.id} pageHref={placeHref(place)} rating={place.rating} resume={resumeReview} /> : null}
+
       {place.description ? (
         <Section title={m.about}>
           <p className="text-[14.5px] leading-relaxed text-ink2">{place.description}</p>
@@ -154,7 +157,7 @@ function PlaceDetails({ place, sportName, from }: { place: MapPlace; sportName: 
       ) : null}
 
       <div className="border-t border-line py-2.5 first:border-t-0 first:pt-0">
-        {place.rating && place.rating.total > 0 ? (
+        {place.category !== "street_workout" && place.rating && place.rating.total > 0 ? (
           <InfoRow icon={<Star size={16} aria-hidden />} label={m.rating}>
             <Link href={placeHref(place)} className="tabular underline decoration-line2 underline-offset-4 hover:text-ink" data-testid="map-rating">
               {m.ratingValue(new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(place.rating.average), place.rating.total)}
@@ -231,6 +234,8 @@ type Props = {
   from?: DistanceFrom | null;
   /** Localised name of a discipline, from its slug. */
   sportName?: (slug: string) => string;
+  /** Back from signing in to write a review: the review form opens at once. */
+  resumeReview?: boolean;
 };
 
 /**
@@ -243,7 +248,7 @@ type Props = {
  * From tablet width up it is a side panel that shows the full card at once.
  * Escape closes it. It never takes the visitor away from the map on its own.
  */
-export function MapSheet({ item, open, onClose, onExited, onSnap, from = null, sportName = (slug) => slug }: Props) {
+export function MapSheet({ item, open, onClose, onExited, onSnap, from = null, sportName = (slug) => slug, resumeReview = false }: Props) {
   const { t } = useI18n();
   const m = t.map.sheet;
   const desktop = useMediaQuery("(min-width: 768px)");
@@ -538,7 +543,7 @@ export function MapSheet({ item, open, onClose, onExited, onSnap, from = null, s
           <div ref={contentRef} className="px-5 pb-7 pt-5">
             <div key={id} className="animate-fade">
               {item.type === "place" ? (
-                <PlaceDetails place={item.place} sportName={sportName} from={from} />
+                <PlaceDetails place={item.place} sportName={sportName} from={from} resumeReview={resumeReview} />
               ) : (
                 <OnlineDetails shop={item.shop} offerOpen={offerOpen} onOffer={toggleOffer} />
               )}

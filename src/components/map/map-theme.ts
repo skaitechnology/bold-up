@@ -68,8 +68,8 @@ const LIGHT: Palette = {
 
 /** Paint of what BoldUP draws in the map itself: a coach's area, a town's outline, the chosen place. */
 const OVERLAY = {
-  dark: { area: "#c2f53f", outline: "#c2f53f", glow: "#c2f53f", mask: "#000000", maskOpacity: 0.62, focus: "#c2f53f" },
-  light: { area: "#7fae0c", outline: "#5f8700", glow: "#c2f53f", mask: "#ffffff", maskOpacity: 0.68, focus: "#b4ea2c" },
+  dark: { area: "#c2f53f", outline: "#c2f53f", glow: "#c2f53f", mask: "#000000", maskOpacity: 0.62, focus: "#c2f53f", border: "#9a9a96", label: "#f2f2ef", halo: "#000000" },
+  light: { area: "#7fae0c", outline: "#5f8700", glow: "#c2f53f", mask: "#ffffff", maskOpacity: 0.68, focus: "#b4ea2c", border: "#6f6f6a", label: "#161615", halo: "#ffffff" },
 } as const;
 export const mapOverlay = (theme: Theme) => OVERLAY[theme];
 

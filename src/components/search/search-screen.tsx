@@ -226,8 +226,9 @@ export function SearchScreen({ initial, home, initialView, sports, coaches, venu
         </form>
         <div className="mt-3 flex items-center justify-between gap-3">
           <div className="no-scrollbar -ml-5 flex gap-2 overflow-x-auto pl-5" role="group" aria-label={s.kindsLabel}>
-            {SEARCH_KINDS.map((kind) => (
-              <Chip key={kind} size="sm" active={shown === kind} quiet={kind === "all"} onClick={() => update({ kind })} data-testid={`search-kind-${kind}`}>
+            {/* no « Tout » chip: with none lit everything is shown, and tapping the lit one shows everything again */}
+            {SEARCH_KINDS.filter((kind) => kind !== "all").map((kind) => (
+              <Chip key={kind} size="sm" active={shown === kind} onClick={() => update({ kind: shown === kind ? "all" : kind })} data-testid={`search-kind-${kind}`}>
                 {s.kinds[kind]}
                 <span className="tabular text-[11.5px] opacity-60">{counts[kind]}</span>
               </Chip>
@@ -338,7 +339,7 @@ export function SearchScreen({ initial, home, initialView, sports, coaches, venu
           </Group>
           <section>
             <h3 className="mb-3 text-[14px] font-semibold text-ink">{f.discipline}</h3>
-            <Categories sports={sports} sport={state.sport} family={state.family} onChange={update} />
+            <Categories sports={sports} sport={state.sport} family={state.family} onChange={update} columns={false} />
           </section>
           <section className="space-y-6">
             <RangeSlider label={f.session} max={SESSION_BUDGET_MAX} step={5} value={[state.minPrice ?? 0, state.maxPrice ?? SESSION_BUDGET_MAX]} onChange={([low, high]) => update({ minPrice: low || null, maxPrice: high >= SESSION_BUDGET_MAX ? null : high })} valueLabel={rangeLabel(state.minPrice ?? 0, state.maxPrice ?? SESSION_BUDGET_MAX, SESSION_BUDGET_MAX)} minLabel={f.minimum} maxLabel={f.maximum} testId="filter-session-price" />

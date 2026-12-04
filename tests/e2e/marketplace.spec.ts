@@ -249,11 +249,10 @@ test("journey 5 — a visitor finds boxing coaches near Créteil on the list and
   await page.getByTestId("home-search-input").fill("Créteil");
   await page.getByTestId("home-search").click();
   await page.waitForURL(/\/recherche\?.*type=coachs/);
-  // categories first, disciplines once one is opened
+  // every discipline is in sight at once, under its category
   await page.getByTestId("filters-open").click();
-  await expect(page.getByTestId("sport-boxe")).toBeHidden();
-  await page.getByTestId("category-combat").click();
-  await page.getByTestId("sport-boxe").click();
+  await expect(page.getByRole("dialog").getByTestId("category-combat").getByTestId("sport-boxe")).toBeVisible();
+  await page.getByRole("dialog").getByTestId("sport-boxe").click();
   await page.getByTestId("filters-apply").click();
   await expect(page).toHaveURL(/sport=boxe/);
 

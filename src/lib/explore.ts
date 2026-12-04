@@ -1,17 +1,17 @@
 // Links to the map, and how a partner is written on it.
 
-import { DEFAULT_MAP_FILTER, FILTER_PARAM, MAP_FILTERS, type ExploreLayer } from "@/lib/explore-filters";
+import { FILTER_PARAM, MAP_FILTERS, type ExploreLayer } from "@/lib/explore-filters";
 
 export * from "@/lib/explore-filters";
 
 /**
- * Link to the map with a filter or a place preselected. `sport` is accepted for callers
+ * Link to Explorer with a category or a place preselected (a place opens its town). `sport` is accepted for callers
  * that search by discipline, but the map no longer filters by discipline.
  */
-export function mapHref(options: { layer?: ExploreLayer; sport?: string | null; id?: string; partners?: boolean } = {}): string {
+export function mapHref(options: { layer?: ExploreLayer; sport?: string | null; id?: string } = {}): string {
   const params = new URLSearchParams();
-  const filter = options.partners ? "partners" : MAP_FILTERS.find((key) => key === options.layer);
-  if (filter && filter !== DEFAULT_MAP_FILTER) params.set("couche", FILTER_PARAM[filter]);
+  const filter = MAP_FILTERS.find((key) => key === options.layer);
+  if (filter) params.set("couche", FILTER_PARAM[filter]);
   if (options.id) params.set("id", options.id);
   const query = params.toString();
   return query ? `/carte?${query}` : "/carte";

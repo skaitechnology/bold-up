@@ -17,7 +17,7 @@ import { currentTheme, THEME_EVENT } from "@/lib/theme";
 import { centroid, clusterPoints, composition, nodeId, planTransitions, spread } from "./cluster";
 import { applyMapTheme, buildingLayers, mapOverlay, showBuildings, showTownLabels } from "./map-theme";
 
-export type MapMarkerKind = "coach" | "venue" | "club" | "street_workout" | "event" | "town";
+export type MapMarkerKind = "coach" | "venue" | "club" | "street_workout" | "event" | "town" | "area";
 
 export type MapMarker = {
   id: string;
@@ -64,6 +64,14 @@ export type MapFrame = {
 };
 /** A town's real border: what is outside it is dimmed. */
 export type MapBoundary = { code: string; geometry: CommuneGeometry; credit: string };
+/** One area that can be chosen on the map (a département, a town): its real outline. */
+export type MapArea = { code: string; name: string; lat: number; lng: number; geometry: CommuneGeometry; /** Labels that collide are dropped in this order (larger first). */ rank?: number };
+/**
+ * Areas drawn as thin outlines that light up under the pointer and are chosen with a tap.
+ * `labels`: their names are written by the map itself (hundreds of towns stay fluid); without it
+ * the parent writes its own labels as `area` markers.
+ */
+export type MapAreas = { key: string; items: MapArea[]; labels: boolean; credit: string };
 
 type Props = {
   center: LatLng;
@@ -102,6 +110,8 @@ type Props = {
   frame?: MapFrame | null;
   onLeaveFrame?: () => void;
   boundary?: MapBoundary | null;
+  areas?: MapAreas | null;
+  onAreaSelect?: (code: string) => void;
   /** Hides the base map's own town names (the parent draws its town markers instead). */
   hideTownLabels?: boolean;
   /** The camera came to rest. `user`: moved by the visitor, not by a button or a selection. */
@@ -142,12 +152,12 @@ const LEAVE_MS = 240;
 /** People merge with people, partners with partners, everything else together: a portrait or a partner is never swallowed by a count of places. */
 type Family = "people" | "partner" | "place" | "town";
 const isPartnerPlace = (marker: MapMarker) => Boolean(marker.partner) && marker.kind !== "coach" && marker.kind !== "event" && marker.kind !== "town";
-const familyOf = (marker: MapMarker): Family => (marker.kind === "coach" ? "people" : marker.kind === "town" ? "town" : isPartnerPlace(marker) ? "partner" : "place");
+const familyOf = (marker: MapMarker): Family => (marker.kind === "coach" ? "people" : marker.kind === "town" || marker.kind === "area" ? "town" : isPartnerPlace(marker) ? "partner" : "place");
 
 /** What a bubble of places is made of, most notable first. */
 const MIX_ORDER = ["event", "club", "street_workout", "venue", "shop"] as const;
 type Mix = (typeof MIX_ORDER)[number];
-const mixOf = (marker: MapMarker): Mix => (marker.kind === "venue" ? (marker.icon === "shop" ? "shop" : "venue") : marker.kind === "coach" || marker.kind === "town" ? "venue" : marker.kind);
+const mixOf = (marker: MapMarker): Mix => (marker.kind === "venue" ? (marker.icon === "shop" ? "shop" : "venue") : marker.kind === "coach" || marker.kind === "town" || marker.kind === "area" ? "venue" : marker.kind);
 
 function groupMarkers(map: MapLibreMap, markers: MapMarker[], activeId: string | null | undefined, enabled: boolean | "places"): MapMarker[][] {
   if (!enabled || map.getZoom() >= CLUSTER_MAX_ZOOM) return markers.map((marker) => [marker]);
@@ -155,7 +165,7 @@ function groupMarkers(map: MapLibreMap, markers: MapMarker[], activeId: string |
     markers.map((marker) => {
       const point = map.project([marker.lng, marker.lat]);
       const family = familyOf(marker);
-      return { item: marker, x: point.x, y: point.y, family, alone: marker.id === activeId || (family === "people" && enabled === "places") };
+      return { item: marker, x: point.x, y: point.y, family, alone: marker.id === activeId || marker.kind === "area" || (family === "people" && enabled === "places") };
     }),
   );
 }
@@ -174,6 +184,7 @@ const PICTURE_CENTER = { coach: 25, partner: 20, town: 20 } as const;
 function anchorOf(items: MapMarker[]): { anchor: "top" | "center"; offset: [number, number] } {
   const first = items[0]!;
   if (first.kind === "town") return { anchor: "top", offset: [0, -PICTURE_CENTER.town] };
+  if (first.kind === "area") return { anchor: "center", offset: [0, 0] };
   if (items.length > 1) return { anchor: "center", offset: [0, 0] };
   if (first.kind === "coach") return { anchor: "top", offset: [0, -PICTURE_CENTER.coach] };
   if (isPartnerPlace(first)) return { anchor: "top", offset: [0, -PICTURE_CENTER.partner] };
@@ -199,6 +210,13 @@ const zoomBand = (zoom: number) => (zoom >= 13.3 ? "near" : zoom >= 11.5 ? "mid"
 function Pin({ item, active, onClick }: { item: MapMarker; active: boolean; onClick: () => void }) {
   const category = item.icon ?? (item.kind === "venue" ? "gym" : item.kind);
   const partner = isPartnerPlace(item);
+  if (item.kind === "area") {
+    return (
+      <button type="button" className="bu-area" data-testid="area-marker" data-area={item.label} aria-label={item.description ?? item.title} title={item.title} onClick={onClick}>
+        {item.label}
+      </button>
+    );
+  }
   if (item.kind === "town") {
     return (
       <button type="button" className="bu-town" data-testid="town-marker" data-town={item.title} aria-label={item.description ?? item.title} onClick={onClick}>
@@ -366,6 +384,8 @@ export function MapView({
   frame,
   onLeaveFrame,
   boundary,
+  areas,
+  onAreaSelect,
   hideTownLabels,
   onRest,
   minZoom = 8,
@@ -393,13 +413,13 @@ export function MapView({
   const tiltDone = useRef(false);
   /** Zoom at which the framed area fills the screen. */
   const frameZoom = useRef<number | null>(null);
-  const live = useRef({ onSelect, markers, activeId, cluster, padding, pitched, onLeaveFrame, onRest });
+  const live = useRef({ onSelect, markers, activeId, cluster, padding, pitched, onLeaveFrame, onRest, onAreaSelect });
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const [nodes, setNodes] = useState<Node[]>([]);
 
   useEffect(() => {
-    live.current = { onSelect, markers, activeId, cluster, padding, pitched, onLeaveFrame, onRest };
+    live.current = { onSelect, markers, activeId, cluster, padding, pitched, onLeaveFrame, onRest, onAreaSelect };
   });
 
   const framePadding = useCallback((): Padding => {
@@ -830,9 +850,118 @@ export function MapView({
       for (const id of ["bu-outside", "bu-town-glow", "bu-town"]) if (map.getLayer(id)) map.removeLayer(id);
       for (const id of ["bu-outside", "bu-town"]) if (map.getSource(id)) map.removeSource(id);
     };
-    // the outline of a commune never changes: its code is enough
+    // redrawn for another area, or when a finer outline of the same one arrives (the parent memoises it)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [boundary?.code, ready]);
+  }, [boundary?.code, boundary?.geometry, ready]);
+
+  // ---- areas to choose from (the départements, then the towns of one): outlines that light up
+  // under the pointer, names written by the map (they make room for each other), a tap chooses
+  const areasKey = areas?.key;
+  const areasNow = useRef(areas);
+  useEffect(() => {
+    areasNow.current = areas;
+  });
+  useEffect(() => {
+    const map = mapRef.current;
+    const current = areasNow.current;
+    if (!ready || !map || !current) return;
+    const p = () => mapOverlay(currentTheme());
+    const shapes = {
+      type: "FeatureCollection" as const,
+      features: current.items.map((item) => ({ type: "Feature" as const, properties: { code: item.code, name: item.name }, geometry: item.geometry as GeoJSON.Geometry })),
+    };
+    const points = {
+      type: "FeatureCollection" as const,
+      features: current.items.map((item) => ({ type: "Feature" as const, properties: { code: item.code, name: item.name, rank: -(item.rank ?? 0) }, geometry: { type: "Point" as const, coordinates: [item.lng, item.lat] } })),
+    };
+    map.addSource("bu-areas", { type: "geojson", data: shapes, promoteId: "code", attribution: current.credit });
+    const colours = p();
+    // under the base map's own labels, so streets and places stay readable
+    const under = ((map.getStyle()?.layers ?? []) as { id: string; type: string }[]).find((layer) => layer.type === "symbol")?.id;
+    map.addLayer(
+      {
+        id: "bu-areas-fill",
+        type: "fill",
+        source: "bu-areas",
+        paint: { "fill-color": colours.area, "fill-opacity": ["case", ["boolean", ["feature-state", "hover"], false], 0.22, 0.015], "fill-opacity-transition": { duration: 160 } },
+      },
+      under,
+    );
+    map.addLayer(
+      {
+        id: "bu-areas-line",
+        type: "line",
+        source: "bu-areas",
+        layout: { "line-join": "round" },
+        paint: {
+          "line-color": ["case", ["boolean", ["feature-state", "hover"], false], colours.outline, colours.border],
+          "line-width": ["case", ["boolean", ["feature-state", "hover"], false], 2.2, current.labels ? 0.8 : 1.4],
+          "line-opacity": 0,
+          "line-opacity-transition": { duration: 500 },
+        },
+      },
+      under,
+    );
+    if (current.labels) {
+      map.addSource("bu-area-labels", { type: "geojson", data: points });
+      map.addLayer({
+        id: "bu-area-labels",
+        type: "symbol",
+        source: "bu-area-labels",
+        layout: {
+          "text-field": ["get", "name"],
+          "text-font": ["Noto Sans Bold"],
+          "text-size": ["interpolate", ["linear"], ["zoom"], 9, 10.5, 12, 13],
+          "text-max-width": 8,
+          "text-padding": 3,
+          "symbol-sort-key": ["get", "rank"],
+        },
+        paint: { "text-color": colours.label, "text-halo-color": colours.halo, "text-halo-width": 1.6, "text-opacity": 0, "text-opacity-transition": { duration: 500 } },
+      });
+    }
+    const frameId = requestAnimationFrame(() => {
+      if (map.getLayer("bu-areas-line")) map.setPaintProperty("bu-areas-line", "line-opacity", 0.75);
+      if (map.getLayer("bu-area-labels")) map.setPaintProperty("bu-area-labels", "text-opacity", 1);
+    });
+    let hovered: string | null = null;
+    const setHover = (code: string | null) => {
+      if (hovered === code) return;
+      if (hovered !== null && map.getSource("bu-areas")) map.setFeatureState({ source: "bu-areas", id: hovered }, { hover: false });
+      hovered = code;
+      if (code !== null) map.setFeatureState({ source: "bu-areas", id: code }, { hover: true });
+      map.getCanvas().style.cursor = code ? "pointer" : "";
+    };
+    const onMove = (event: { features?: { properties: Record<string, unknown> }[] }) => setHover(String(event.features?.[0]?.properties.code ?? "") || null);
+    const onLeave = () => setHover(null);
+    const onClick = (event: { features?: { properties: Record<string, unknown> }[] }) => {
+      const code = event.features?.[0]?.properties.code;
+      if (code) live.current.onAreaSelect?.(String(code));
+    };
+    map.on("mousemove", "bu-areas-fill", onMove);
+    map.on("mouseleave", "bu-areas-fill", onLeave);
+    map.on("click", "bu-areas-fill", onClick);
+    const onTheme = () => {
+      const next = p();
+      map.setPaintProperty("bu-areas-fill", "fill-color", next.area);
+      map.setPaintProperty("bu-areas-line", "line-color", ["case", ["boolean", ["feature-state", "hover"], false], next.outline, next.border]);
+      if (map.getLayer("bu-area-labels")) {
+        map.setPaintProperty("bu-area-labels", "text-color", next.label);
+        map.setPaintProperty("bu-area-labels", "text-halo-color", next.halo);
+      }
+    };
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => {
+      cancelAnimationFrame(frameId);
+      window.removeEventListener(THEME_EVENT, onTheme);
+      if (mapRef.current !== map) return;
+      map.off("mousemove", "bu-areas-fill", onMove);
+      map.off("mouseleave", "bu-areas-fill", onLeave);
+      map.off("click", "bu-areas-fill", onClick);
+      map.getCanvas().style.cursor = "";
+      for (const id of ["bu-area-labels", "bu-areas-line", "bu-areas-fill"]) if (map.getLayer(id)) map.removeLayer(id);
+      for (const id of ["bu-area-labels", "bu-areas"]) if (map.getSource(id)) map.removeSource(id);
+    };
+  }, [areasKey, ready]);
 
   // ---- the chosen place, on the ground: a disc under it and, when the tiles have it, its building in volt
   const spot = pitched ? markers.find((marker) => marker.id === activeId) : undefined;

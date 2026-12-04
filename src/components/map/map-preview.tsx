@@ -174,7 +174,12 @@ export function PreviewEssentials({ item, today, titleId, className }: { item: P
               <Fact>
                 <Star size={12} aria-hidden className="shrink-0 fill-volt text-volt" />
                 <span className="tabular">{new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(item.place.rating.average)}</span>
-                <span className="text-muted">({item.place.rating.total})</span>
+                <span className="text-muted">· {t.reviews.count(item.place.rating.total)}</span>
+              </Fact>
+            ) : item.place.category === "street_workout" ? (
+              <Fact>
+                <Star size={12} aria-hidden className="shrink-0 text-muted" />
+                {t.reviews.noneShort}
               </Fact>
             ) : null}
             {item.place.isFree ? <Fact>{m.free}</Fact> : null}

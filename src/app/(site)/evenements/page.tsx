@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight, CalendarX2, MapPin } from "lucide-react";
+import { CalendarX2 } from "lucide-react";
 import type { ReactNode } from "react";
 import { EventIcon } from "@/components/brand/kind-icon";
-import { CountdownPill, DateTile, EventRow } from "@/components/events/event-card";
+import { EventRow } from "@/components/events/event-card";
 import { EventsPlacePicker } from "@/components/events/events-place-picker";
 import { listEventWebsites } from "@/components/events/links";
-import { buildEventsUrl, eventDateLabel, hasEventFilters, parseEventParams, type EventsState } from "@/components/events/utils";
+import { buildEventsUrl, hasEventFilters, parseEventParams, type EventsState } from "@/components/events/utils";
 import { HomeMap } from "@/components/site/home-map";
 import { SiteFooter } from "@/components/site/site-footer";
-import { DemoBadge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { ChipLink } from "@/components/ui/chip";
 import { EmptyState } from "@/components/ui/misc";
@@ -56,7 +55,6 @@ export default async function EventsPage({ searchParams }: PageProps) {
   const withoutKind = searchEvents(all, filters);
   const countOf = (kind: string) => withoutKind.filter((event) => event.kind === kind).length;
   // the very next date around here, whatever the filters: it gives the page its opening
-  const next = searchEvents(all, { center: state.place, today })[0] ?? null;
 
   const url = (patch: Partial<EventsState>) => buildEventsUrl({ ...state, ...patch });
 
@@ -79,10 +77,10 @@ export default async function EventsPage({ searchParams }: PageProps) {
     <>
       {/* ------------------------------------------------------------ header */}
       <section className="bg-night relative isolate overflow-hidden border-b border-line">
-        <div className="mx-auto grid max-w-[1320px] gap-10 px-6 pb-10 pt-10 md:px-8 md:pb-16 md:pt-16 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-end lg:gap-14">
+        <div className="mx-auto grid max-w-[1320px] gap-10 px-6 pb-8 pt-8 md:px-8 md:pb-12 md:pt-12 ">
           <div className="min-w-0">
             <p className="eyebrow animate-fade-up text-volt">{e.eyebrow}</p>
-            <h1 className="display animate-fade-up mt-4 text-[44px] text-ink sm:text-[56px] md:text-[80px]" style={{ animationDelay: "60ms" }}>
+            <h1 className="display animate-fade-up mt-4 text-[40px] text-ink sm:text-[48px] md:text-[60px]" style={{ animationDelay: "60ms" }}>
               {e.heading}
             </h1>
             <p className="animate-fade-up mt-5 max-w-xl text-[16px] leading-relaxed text-ink2 md:text-[17.5px]" style={{ animationDelay: "120ms" }}>
@@ -94,37 +92,6 @@ export default async function EventsPage({ searchParams }: PageProps) {
             </div>
           </div>
 
-          {next ? (
-            <Link
-              href={`/evenement/${next.slug}`}
-              className="press animate-fade-up group hidden rounded-[28px] border border-line2 bg-base/60 p-6 backdrop-blur transition-colors hover:border-volt-line focus-visible:!rounded-[28px] lg:block"
-              style={{ animationDelay: "240ms" }}
-              data-testid="event-next"
-            >
-              <span className="flex items-center justify-between gap-3">
-                <span className="eyebrow text-muted">{e.nextUp}</span>
-                <CountdownPill event={next} today={today} t={t} />
-              </span>
-              <span className="mt-5 flex items-center gap-5">
-                <DateTile dateKey={next.startsOn} locale={locale} size="lg" />
-                <span className="min-w-0">
-                  <span className="eyebrow flex items-center gap-2 text-muted">
-                    <EventIcon kind={next.kind} size={13} />
-                    {e.kinds[next.kind]}
-                    {next.isDemo ? <DemoBadge label={t.common.demo} /> : null}
-                  </span>
-                  <span className="display mt-2 line-clamp-3 block text-[26px] leading-[1.05] text-ink">{next.name}</span>
-                </span>
-              </span>
-              <span className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4 text-[13.5px] text-muted">
-                <span className="flex min-w-0 items-center gap-2">
-                  <MapPin size={14} aria-hidden className="shrink-0" />
-                  <span className="capitalize-first truncate">{[eventDateLabel(next, locale, e.dateRange), next.city].filter(Boolean).join(" · ")}</span>
-                </span>
-                <ArrowUpRight size={18} aria-hidden className="shrink-0 text-ink transition-[color,translate] duration-200 group-hover:-translate-y-0.5 group-hover:translate-x-0.5 group-hover:text-volt" />
-              </span>
-            </Link>
-          ) : null}
         </div>
       </section>
 
@@ -132,10 +99,6 @@ export default async function EventsPage({ searchParams }: PageProps) {
         {/* ------------------------------------------------------------ filters */}
         <nav aria-label={f.label} className="space-y-4">
           <div className="no-scrollbar -mx-6 flex gap-2 overflow-x-auto px-6 md:mx-0 md:flex-wrap md:px-0" role="group" aria-label={f.type}>
-            <ChipLink href={url({ kind: null })} active={!state.kind} quiet data-testid="event-type-all">
-              {f.allTypes}
-              <span className="tabular opacity-60">{withoutKind.length}</span>
-            </ChipLink>
             {EVENT_KINDS.map((kind) => {
               const active = state.kind === kind;
               return (
@@ -151,22 +114,16 @@ export default async function EventsPage({ searchParams }: PageProps) {
           {/* one line that scrolls sideways on phones, groups that wrap on desktop */}
           <div className="no-scrollbar -mx-6 flex items-center gap-x-7 overflow-x-auto border-t border-line px-6 pt-4 md:mx-0 md:flex-wrap md:gap-y-3 md:overflow-visible md:px-0">
             <FilterGroup label={f.period}>
-              <ChipLink size="sm" href={url({ period: null })} active={!state.period} quiet>
-                {f.anyPeriod}
-              </ChipLink>
-              <ChipLink size="sm" href={url({ period: "month" })} active={state.period === "month"} data-testid="event-period-month">
+              <ChipLink size="sm" href={url({ period: state.period === "month" ? null : "month" })} active={state.period === "month"} data-testid="event-period-month">
                 {f.month}
               </ChipLink>
-              <ChipLink size="sm" href={url({ period: "quarter" })} active={state.period === "quarter"} data-testid="event-period-quarter">
+              <ChipLink size="sm" href={url({ period: state.period === "quarter" ? null : "quarter" })} active={state.period === "quarter"} data-testid="event-period-quarter">
                 {f.quarter}
               </ChipLink>
             </FilterGroup>
             <FilterGroup label={f.radius}>
-              <ChipLink size="sm" href={url({ radiusKm: null })} active={!state.radiusKm} quiet>
-                {f.anyRadius}
-              </ChipLink>
               {RADIUS_OPTIONS.map((km) => (
-                <ChipLink key={km} size="sm" href={url({ radiusKm: km })} active={state.radiusKm === km} data-testid={`event-radius-${km}`}>
+                <ChipLink key={km} size="sm" href={url({ radiusKm: state.radiusKm === km ? null : km })} active={state.radiusKm === km} data-testid={`event-radius-${km}`}>
                   {f.within(km)}
                 </ChipLink>
               ))}

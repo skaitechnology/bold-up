@@ -1,11 +1,11 @@
 "use client";
 
 import { clsx } from "clsx";
-import { ArrowLeft, Globe, Handshake, LoaderCircle, LocateFixed, MapPinned, Maximize2, Minus, Plus, SearchX, Tag } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ChevronRight, LoaderCircle, LocateFixed, Maximize2, Minus, Plus, RotateCw, Search, SearchX } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { PlaceIcon } from "@/components/brand/kind-icon";
 import { MapSheet } from "@/components/map/map-sheet";
-import { MapView, type MapApi, type MapFrame, type MapMarker } from "@/components/map/map-view";
+import { MapView, type MapApi, type MapArea, type MapAreas, type MapFrame, type MapMarker } from "@/components/map/map-view";
 import { placeMarker, type MapPlace } from "@/components/map/markers";
 import type { SheetSnap } from "@/components/map/sheet-snap";
 import { useStoredFlag } from "@/components/map/use-stored-flag";
@@ -15,11 +15,9 @@ import { CityCombobox } from "@/components/site/city-combobox";
 import { DemoBadge } from "@/components/ui/badge";
 import { Chip } from "@/components/ui/chip";
 import { toast } from "@/components/ui/toast";
-import { countByTown, geometryBBox, isInside, placesInTown, pointsBBox, type Commune, type CommuneGeometry, type TownRef } from "@/lib/communes";
-import { ONLINE_SHOPS, type OnlineShop } from "@/lib/demo/partners";
-import { DEFAULT_MAP_FILTER, FILTER_PARAM, MAP_FILTERS, matchesFilter, monogram, type MapFilter } from "@/lib/explore";
+import { geometryBBox, placesOfCommune, pointsBBox, type BBox, type Commune, type CommuneGeometry, type Department, type DepartmentTown, type TownRef } from "@/lib/communes";
+import { departmentOf, FILTER_PARAM, MAP_FILTERS, monogram, placeLayer, type MapFilter } from "@/lib/explore";
 import { formatDistance } from "@/lib/format";
-import { distanceKm, type LatLng } from "@/lib/geo";
 import { localizedName } from "@/lib/i18n";
 import { useI18n } from "@/lib/i18n/client";
 import { searchVenues, type SportRef } from "@/lib/search";
@@ -29,34 +27,32 @@ import { useMediaQuery } from "@/lib/use-media-query";
 type TownPlace = MapPlace & { townCode: string };
 /** The town being looked at. Without an outline (service unreachable) its places still show. */
 type OpenTown = TownRef & { geometry: CommuneGeometry | null };
-type SheetItem = { type: "place"; place: MapPlace } | { type: "online"; shop: OnlineShop };
+type Level = "region" | "department" | "town" | "category";
 
 type Props = {
   places: TownPlace[];
-  towns: TownRef[];
+  departments: Department[];
   sports: SportRef[];
   initial: {
-    filter: MapFilter;
-    /** Where the map opens: the place in the address, or the launch town. */
-    place: SearchPlace;
-    /** That place was asked for (a search, a shared link): distances are measured from it. */
-    searched: boolean;
+    /** The département in the address (`?dep=94`), or the one of the town. */
+    department: string | null;
     town: Commune | null;
+    filter: MapFilter | null;
+    /** A town that was searched (distances are measured from it). */
+    origin: SearchPlace | null;
     activeId: string | null;
+    /** Back from signing in to review that place: its review form opens. */
+    review: boolean;
   };
 };
 
-const TOWN_PREFIX = "town:";
-/** Zooming in by hand past this, over a town that has places, opens it. */
-const ENTER_ZOOM = 13.4;
-/** Towns farther than this from where the visitor is do not count when framing the overview. */
-const OVERVIEW_KM = 12;
-
+const DEPARTMENT_PREFIX = "dep:";
 const controlClass = "bu-float press inline-flex h-11 w-11 items-center justify-center rounded-2xl text-ink hover:border-ink";
+/** Towns offered at once in the département's list (the field narrows the rest). */
+const TOWN_LIST = 40;
 
 /** Outlines already received: opening the same town again is immediate. */
 const outlines = new Map<string, Commune>();
-
 async function fetchCommune(query: string): Promise<Commune | null> {
   const known = outlines.get(query);
   if (known) return known;
@@ -69,10 +65,49 @@ async function fetchCommune(query: string): Promise<Commune | null> {
   return commune;
 }
 
-const FILTER_ICON = { venues: "gym", clubs: "club", spots: "street_workout", shops: "shop" } as const;
-const FilterIcon = ({ filter }: { filter: MapFilter }) => (filter === "partners" ? <Handshake size={16} aria-hidden /> : <PlaceIcon category={FILTER_ICON[filter]} size={15} />);
+/** The communes of a département (static open data, shipped with the app, fetched once). */
+const departmentFiles = new Map<string, Promise<DepartmentTown[]>>();
+function loadDepartment(code: string): Promise<DepartmentTown[]> {
+  let pending = departmentFiles.get(code);
+  if (!pending) {
+    pending = fetch(`/geo/idf/${code}.json`)
+      .then((response) => {
+        if (!response.ok) throw new Error(`department ${response.status}`);
+        return response.json() as Promise<{ towns: DepartmentTown[] }>;
+      })
+      .then((body) => body.towns);
+    pending.catch(() => departmentFiles.delete(code));
+    departmentFiles.set(code, pending);
+  }
+  return pending;
+}
 
-/** One card of the town's list. It keeps the look of its pin, so the list reads like the map. */
+const FILTER_ICON = { venues: "gym", clubs: "club", spots: "street_workout", shops: "shop", others: "other" } as const;
+const FilterIcon = ({ filter }: { filter: MapFilter }) => <PlaceIcon category={FILTER_ICON[filter]} size={15} />;
+
+/** Searches without accents or case: « creteil » finds Créteil. */
+const fold = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[-'’]/g, " ")
+    .toLowerCase();
+
+function unionBox(boxes: BBox[]): BBox {
+  return boxes.reduce<BBox>((all, box) => [Math.min(all[0], box[0]), Math.min(all[1], box[1]), Math.max(all[2], box[2]), Math.max(all[3], box[3])], [180, 90, -180, -90]);
+}
+
+/**
+ * What the first level frames: the eight numbers with a margin, rather than the whole outline of
+ * Île-de-France (the far east of Seine-et-Marne would shrink everything, and on a phone the numbers
+ * around Paris would then cover each other).
+ */
+function numbersBox(departments: readonly { lat: number; lng: number }[]): BBox {
+  const box = unionBox(departments.map(({ lat, lng }): BBox => [lng, lat, lng, lat]));
+  return [box[0] - 0.12, box[1] - 0.07, box[2] + 0.12, box[3] + 0.07];
+}
+
+/** One card of the list of places. It keeps the look of its pin, so the list reads like the map. */
 function RailCard({ onClick, visual, eyebrow, name, detail, demo, partner }: { onClick: () => void; visual: ReactNode; eyebrow: string; name: string; detail: ReactNode; demo?: string | null; partner?: boolean }) {
   return (
     <button
@@ -100,172 +135,236 @@ const Tile = ({ letters }: { letters: string }) => (
   </span>
 );
 
-const OfferLine = ({ offer }: { offer: string }) => (
-  <span className="inline-flex max-w-full items-center gap-1.5 text-ink2">
-    <Tag size={12} aria-hidden className="shrink-0 text-volt" />
-    <span className="truncate">{offer}</span>
-  </span>
-);
-
 /**
- * The map of places, in three levels. From afar: towns, each with how many places match the
- * filter. A town is chosen: the camera goes in, its real border lights up and only its places
- * show. A place is chosen: the camera tilts and flies to it, and its sheet opens. Zooming out
- * goes back to the towns.
+ * Explorer, in four levels. Île-de-France: the eight départements, their numbers written where
+ * they are, nothing else. A département: the camera goes in, its towns can be chosen (on the
+ * map or in the list). A town: its real border lights up and the kinds of places are offered,
+ * none shown yet. A kind: only those places of that town, each opening its sheet. A trail at
+ * the top goes back to any level without reloading the page.
  */
-export function ExploreMap({ places, towns, sports, initial }: Props) {
+export function ExploreMap({ places, departments, sports, initial }: Props) {
   const { t, locale } = useI18n();
   const x = t.map;
+  const v = x.levels;
   const desktop = useMediaQuery("(min-width: 768px)");
   const calm = useMediaQuery("(prefers-reduced-motion: reduce)");
 
-  const [filter, setFilter] = useState<MapFilter>(initial.filter);
+  const departmentByCode = useMemo(() => new Map(departments.map((item) => [item.code, item])), [departments]);
+  const regionBox = useMemo(() => numbersBox(departments), [departments]);
+
+  const [departmentCode, setDepartmentCode] = useState<string | null>(initial.department);
   const [town, setTown] = useState<OpenTown | null>(initial.town);
+  const [filter, setFilter] = useState<MapFilter | null>(initial.filter);
   /** What distances are measured from: the visitor's position or the town they searched. */
-  const [origin, setOrigin] = useState<SearchPlace | null>(initial.searched ? initial.place : null);
+  const [origin, setOrigin] = useState<SearchPlace | null>(initial.origin);
   const [activeId, setActiveId] = useState<string | null>(initial.activeId);
-  /** An online partner shop (demonstration data): it has a sheet but no pin. */
-  const [onlineId, setOnlineId] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string; nonce: number } | null>(initial.activeId ? { id: initial.activeId, nonce: 0 } : null);
   const [pitched, setPitched] = useState(Boolean(initial.activeId));
-  /** The item whose sheet is playing its exit. */
-  const [closing, setClosing] = useState<SheetItem | null>(null);
+  /** The place whose sheet is playing its exit. */
+  const [closing, setClosing] = useState<MapPlace | null>(null);
   const [snap, setSnap] = useState<SheetSnap>("closed");
   const [locating, setLocating] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
-  /** The town under the middle of the overview: whose weather is shown until one is chosen. */
-  const [centre, setCentre] = useState<LatLng & { name: string }>(initial.place);
-  const [hintSeen, setHintSeen] = useStoredFlag("bu.map.hint", false);
   const [effectsOn, setEffectsOn] = useStoredFlag("bu.map.effects", true);
+  /** The communes of the open département, once loaded. */
+  const [deptTowns, setDeptTowns] = useState<{ code: string; towns: DepartmentTown[] } | { code: string; failed: true } | null>(null);
+  const [townQuery, setTownQuery] = useState("");
   const apiRef = useRef<MapApi | null>(null);
-  const filtersRef = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const nonce = useRef(0);
 
-  // ---- what the filter leaves, and where
-  const matching = useMemo(() => searchVenues(places, { center: origin }).filter((place) => matchesFilter(place, filter)) as TownPlace[], [places, origin, filter]);
-  const townCounts = useMemo(() => countByTown(matching, towns), [matching, towns]);
-  const inTown = useMemo(() => (town ? placesInTown(matching, town) : []), [matching, town]);
+  const department = departmentCode ? (departmentByCode.get(departmentCode) ?? null) : null;
+  const level: Level = town ? (filter ? "category" : "town") : department ? "department" : "region";
 
-  const markers = useMemo<MapMarker[]>(
-    () =>
-      town
-        ? inTown.map(placeMarker)
-        : townCounts.map((item) => ({
-            id: TOWN_PREFIX + item.code,
-            kind: "town",
-            lat: item.lat,
-            lng: item.lng,
-            label: "",
-            title: item.name,
-            count: item.count,
-            description: x.town.open(item.name, x.places[filter](item.count)),
-          })),
-    [town, inTown, townCounts, filter, x],
-  );
+  // ---- what each level shows
+  const sorted = useMemo(() => searchVenues(places, { center: origin }) as TownPlace[], [places, origin]);
+  const inTown = useMemo(() => (town ? placesOfCommune(sorted, town) : []), [sorted, town]);
+  const byCategory = useMemo(() => {
+    const counts = Object.fromEntries(MAP_FILTERS.map((key) => [key, 0])) as Record<MapFilter, number>;
+    for (const place of inTown) counts[placeLayer(place.category)] += 1;
+    return counts;
+  }, [inTown]);
+  /** « Autres lieux » is offered only when such places exist at all. */
+  const filters = useMemo(() => MAP_FILTERS.filter((key) => key !== "others" || places.some((place) => placeLayer(place.category) === "others")), [places]);
+  const shown = useMemo(() => (filter ? inTown.filter((place) => placeLayer(place.category) === filter) : []), [inTown, filter]);
+  const placesByTown = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const place of places) counts.set(place.townCode, (counts.get(place.townCode) ?? 0) + 1);
+    return counts;
+  }, [places]);
 
-  const overviewFrame = useCallback(
-    (list: readonly LatLng[], around: LatLng): MapFrame | null => {
-      const near = list.filter((item) => distanceKm(item, around) <= OVERVIEW_KM);
-      const box = pointsBBox(near.length ? near : list, 6);
-      nonce.current += 1;
-      return box ? { key: `all:${nonce.current}`, box, maxZoom: 12.2 } : null;
-    },
-    [],
-  );
+  const loadedTowns = deptTowns && "towns" in deptTowns && deptTowns.code === departmentCode ? deptTowns.towns : null;
+  const townsFailed = Boolean(deptTowns && "failed" in deptTowns && deptTowns.code === departmentCode);
+
+  const markers = useMemo<MapMarker[]>(() => {
+    if (level === "region")
+      return departments.map((item) => ({ id: DEPARTMENT_PREFIX + item.code, kind: "area", lat: item.lat, lng: item.lng, label: item.code, title: item.name, description: v.department(item.code, item.name) }));
+    if (level === "category") return shown.map(placeMarker);
+    return [];
+  }, [level, departments, shown, v]);
+
+  const areas = useMemo<MapAreas | null>(() => {
+    if (level === "region") return { key: "region", items: departments.map((item): MapArea => ({ ...item, rank: 0 })), labels: false, credit: x.outlineCredit };
+    if (level === "department" && loadedTowns && departmentCode)
+      return { key: `dep:${departmentCode}`, items: loadedTowns.map((item): MapArea => ({ ...item, rank: item.population + (placesByTown.get(item.code) ?? 0) * 1e7 })), labels: true, credit: x.outlineCredit };
+    return null;
+  }, [level, departments, loadedTowns, departmentCode, placesByTown, x]);
+
+  const boundary = useMemo(() => {
+    if (town?.geometry) return { code: town.code, geometry: town.geometry, credit: x.outlineCredit };
+    if (!town && department) return { code: DEPARTMENT_PREFIX + department.code, geometry: department.geometry, credit: x.outlineCredit };
+    return null;
+  }, [town, department, x]);
+
+  // ---- camera
+  const nextKey = (name: string) => {
+    nonce.current += 1;
+    return `${name}:${nonce.current}`;
+  };
+  const regionFrame = (): MapFrame => ({ key: nextKey("idf"), box: regionBox, maxZoom: 10 });
+  const departmentFrame = (item: Department, hold = false): MapFrame => ({ key: nextKey(item.code), box: geometryBBox(item.geometry), maxZoom: 12.4, hold });
   const townFrame = (target: OpenTown, hold = false): MapFrame | null => {
     const box = target.geometry ? geometryBBox(target.geometry) : pointsBBox(places.filter((place) => place.townCode === target.code));
-    nonce.current += 1;
-    return box ? { key: `${target.code}:${nonce.current}`, box, maxZoom: 15, hold } : null;
+    return box ? { key: nextKey(target.code), box, maxZoom: 15, hold } : null;
   };
   const [frame, setFrame] = useState<MapFrame | null>(() => {
     if (initial.town) return { key: `${initial.town.code}:0`, box: geometryBBox(initial.town.geometry), maxZoom: 15 };
-    const list = countByTown(
-      places.filter((place) => matchesFilter(place, initial.filter)),
-      towns,
-    );
-    const near = list.filter((item) => distanceKm(item, initial.place) <= OVERVIEW_KM);
-    const box = pointsBBox(near.length ? near : list, 6);
-    return box ? { key: "all:0", box, maxZoom: 12.2 } : null;
+    const first = initial.department ? departments.find((item) => item.code === initial.department) : null;
+    if (first) return { key: `${first.code}:0`, box: geometryBBox(first.geometry), maxZoom: 12.4 };
+    return { key: "idf:0", box: numbersBox(departments), maxZoom: 10 };
   });
 
-  // partner shops that only sell online are listed with the shops and the partners (never as pins)
-  const onlineShops = filter === "shops" || filter === "partners" ? ONLINE_SHOPS : [];
-  const onlineShop = onlineShops.find((shop) => shop.id === onlineId);
-  const activePlace = town ? inTown.find((place) => place.id === activeId) : undefined;
-  const sheet: SheetItem | null = activePlace ? { type: "place", place: activePlace } : onlineShop ? { type: "online", shop: onlineShop } : null;
-  const sheetItem = sheet ?? closing;
+  // ---- the towns of the open département
+  useEffect(() => {
+    if (!departmentCode) return;
+    let live = true;
+    loadDepartment(departmentCode).then(
+      (towns) => live && setDeptTowns({ code: departmentCode, towns }),
+      () => live && setDeptTowns({ code: departmentCode, failed: true }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [departmentCode]);
+  const retryTowns = () => {
+    if (!departmentCode) return;
+    setDeptTowns(null);
+    loadDepartment(departmentCode).then(
+      (towns) => setDeptTowns({ code: departmentCode, towns }),
+      () => setDeptTowns({ code: departmentCode, failed: true }),
+    );
+  };
 
   // ---- keep the address bar in step, so the view can be shared (no navigation involved).
   // A town is written by its centre: the visitor's own position never goes in the address.
   useEffect(() => {
     const params = new URLSearchParams();
-    if (filter !== DEFAULT_MAP_FILTER) params.set("couche", FILTER_PARAM[filter]);
+    if (departmentCode && !town) params.set("dep", departmentCode);
     if (town) {
       params.set("ville", town.name);
       params.set("lat", town.lat.toFixed(5));
       params.set("lng", town.lng.toFixed(5));
     }
+    if (town && filter) params.set("couche", FILTER_PARAM[filter]);
     if (activeId) params.set("id", activeId);
     const query = params.toString();
     window.history.replaceState(null, "", query ? `/carte?${query}` : "/carte");
-  }, [filter, town, activeId]);
+  }, [departmentCode, town, filter, activeId]);
 
-  // ---- on a phone the filters scroll sideways: the one in use stays in sight
-  useEffect(() => {
-    const row = filtersRef.current;
-    const chip = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (row && chip) row.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2, behavior: calm ? "auto" : "smooth" });
-  }, [filter, calm]);
-
-  // ---- level 3: a place
+  // ---- the sheet of a place
+  const activePlace = level === "category" ? shown.find((place) => place.id === activeId) : undefined;
+  const sheetItem = activePlace ?? closing;
+  const dropSheet = () => {
+    if (activePlace) setClosing(activePlace);
+    setActiveId(null);
+    setFocus(null);
+    setPitched(false);
+  };
   const choosePlace = (id: string) => {
     setClosing(null);
-    setOnlineId(null);
     setActiveId(id);
     setPitched(true);
     setFocus((current) => ({ id, nonce: (current?.nonce ?? 0) + 1 }));
   };
-  const chooseOnline = (id: string) => {
-    setClosing(null);
-    setActiveId(null);
-    setOnlineId(id);
-  };
   /** The sheet slides away, and the camera goes back, flat, to the whole town. */
   const closeSheet = () => {
-    setClosing(sheet);
-    setOnlineId(null);
-    setFocus(null);
-    if (activeId && town) setFrame(townFrame(town));
-    setActiveId(null);
-    setPitched(false);
+    const wasOpen = Boolean(activeId);
+    dropSheet();
+    if (wasOpen && town) setFrame(townFrame(town));
   };
 
-  // ---- level 2: a town
-  const enter = (next: OpenTown, hold = false) => {
+  // ---- level 1: Île-de-France
+  const toRegion = () => {
     request.current += 1;
     setOpening(null);
-    setHintSeen(true);
-    setActiveId(null);
-    setOnlineId(null);
-    setFocus(null);
-    setPitched(false);
+    dropSheet();
+    setTown(null);
+    setFilter(null);
+    setDepartmentCode(null);
+    setTownQuery("");
+    setFrame(regionFrame());
+  };
+
+  // ---- level 2: a département
+  const enterTown = (next: OpenTown, nextFilter: MapFilter | null = null, hold = false) => {
+    request.current += 1;
+    setOpening(null);
+    dropSheet();
     setTown(next);
+    setFilter(nextFilter);
+    const code = departmentOf(next.code);
+    if (code) setDepartmentCode(code);
     setFrame(townFrame(next, hold));
   };
-  const openTown = async (ref: TownRef) => {
-    const mine = ++request.current;
-    setOpening(ref.name);
-    try {
-      const commune = await fetchCommune(ref.code.startsWith("nom:") ? `lat=${ref.lat.toFixed(3)}&lng=${ref.lng.toFixed(3)}` : `code=${ref.code}`);
-      if (mine !== request.current) return;
-      // a town known only by the address of its places keeps its own code when no outline is found
-      enter(commune ?? { ...ref, geometry: null });
-    } catch {
-      if (mine !== request.current) return;
-      toast.error(x.town.outlineMissing);
-      enter({ ...ref, geometry: null });
+  const chooseDepartment = (code: string, hold = false) => {
+    const item = departmentByCode.get(code);
+    if (!item) return;
+    request.current += 1;
+    setOpening(null);
+    dropSheet();
+    setTown(null);
+    setFilter(null);
+    setTownQuery("");
+    setDepartmentCode(code);
+    // Paris is a single commune: the département opens the town itself
+    if (item.towns === 1) {
+      const mine = request.current;
+      loadDepartment(code)
+        .then((towns) => {
+          if (mine === request.current && towns[0]) enterTown(towns[0]);
+        })
+        .catch(() => mine === request.current && setFrame(departmentFrame(item)));
+      return;
     }
+    setFrame(departmentFrame(item, hold));
+  };
+  const toDepartment = (hold = false) => {
+    const code = departmentCode ?? (town ? departmentOf(town.code) : null);
+    const item = code ? departmentByCode.get(code) : null;
+    // Paris has no level between Île-de-France and the town; a town elsewhere in France neither
+    if (!item || item.towns === 1) return toRegion();
+    request.current += 1;
+    setOpening(null);
+    dropSheet();
+    setTown(null);
+    setFilter(null);
+    setDepartmentCode(item.code);
+    setFrame(departmentFrame(item, hold));
+  };
+
+  // ---- level 3: a town
+  /**
+   * A town of the département's list. It opens at once with the outline that came with the list
+   * (simplified for the scale of a département), then takes its precise outline when it arrives.
+   */
+  const chooseTown = (item: DepartmentTown) => {
+    enterTown(item);
+    const mine = request.current;
+    fetchCommune(`code=${item.code}`)
+      .then((precise) => {
+        if (precise && mine === request.current) setTown((current) => (current?.code === precise.code ? precise : current));
+      })
+      .catch(() => undefined);
   };
   /** A town searched by name, or the one the visitor is in. */
   const goTo = async (next: SearchPlace) => {
@@ -276,15 +375,13 @@ export function ExploreMap({ places, towns, sports, initial }: Props) {
       const commune = await fetchCommune(`lat=${next.lat.toFixed(3)}&lng=${next.lng.toFixed(3)}`);
       if (mine !== request.current) return;
       if (commune) {
-        enter(commune);
+        enterTown(commune, filter);
         return;
       }
       toast.error(x.town.notFound);
     } catch {
       if (mine !== request.current) return;
       toast.error(x.town.outlineMissing);
-      const known = towns.find((item) => item.name.toLowerCase() === next.name.toLowerCase());
-      if (known) enter({ ...known, geometry: null });
     }
     if (mine === request.current) setOpening(null);
   };
@@ -306,118 +403,123 @@ export function ExploreMap({ places, towns, sports, initial }: Props) {
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 },
     );
   };
-
-  // ---- level 1: the towns
-  const clearTown = () => {
-    request.current += 1;
-    setOpening(null);
-    if (sheet) setClosing(sheet);
-    setActiveId(null);
-    setOnlineId(null);
-    setFocus(null);
-    setPitched(false);
-    setTown(null);
-  };
-  /** The visitor zoomed out: the camera stays where they put it. */
-  const leaveTown = () => {
-    clearTown();
-    setFrame(null);
-  };
-  const seeTowns = () => {
-    const around = town ?? origin ?? centre;
-    clearTown();
-    setFrame(overviewFrame(townCounts, around));
+  const toTown = () => {
+    if (!town) return;
+    dropSheet();
+    setFilter(null);
+    setFrame(townFrame(town));
   };
 
+  // ---- level 4: a kind of place
   const pickFilter = (next: MapFilter) => {
-    if (next === filter) return;
-    if (sheet) setClosing(sheet);
-    setActiveId(null);
-    setOnlineId(null);
-    setFocus(null);
-    setPitched(false);
-    setFilter(next);
-    if (town) {
-      if (activeId) setFrame(townFrame(town));
-      return;
-    }
-    const list = countByTown(
-      places.filter((place) => matchesFilter(place, next)),
-      towns,
-    );
-    setFrame(overviewFrame(list, origin ?? centre));
+    if (!town) return;
+    const wasOpen = Boolean(activeId);
+    dropSheet();
+    setFilter(next === filter ? null : next);
+    if (wasOpen) setFrame(townFrame(town));
   };
 
   const onSelect = (id: string | null) => {
     if (id === null) {
-      if (sheet) closeSheet();
+      if (activePlace) closeSheet();
       return;
     }
-    if (id.startsWith(TOWN_PREFIX)) {
-      const ref = towns.find((item) => TOWN_PREFIX + item.code === id);
-      if (ref) openTown(ref);
-      return;
-    }
+    if (id.startsWith(DEPARTMENT_PREFIX)) return chooseDepartment(id.slice(DEPARTMENT_PREFIX.length));
     choosePlace(id);
   };
-
-  /** The overview came to rest: name the town in the middle (for the weather), and open a town one has zoomed into. */
-  const onRest = async (view: LatLng & { zoom: number; user: boolean }) => {
-    if (town) return;
-    if (view.user && view.zoom >= ENTER_ZOOM) {
-      const near = townCounts.filter((item) => distanceKm(item, view) < 5).sort((a, b) => distanceKm(a, view) - distanceKm(b, view));
-      const mine = request.current;
-      for (const item of near.slice(0, 3)) {
-        if (item.code.startsWith("nom:")) continue;
-        const commune = await fetchCommune(`code=${item.code}`).catch(() => null);
-        if (mine !== request.current) return;
-        if (commune && isInside(commune.geometry, view)) {
-          enter(commune, true);
-          return;
-        }
-      }
+  const onAreaSelect = (code: string) => {
+    if (level === "region") return chooseDepartment(code);
+    const item = loadedTowns?.find((entry) => entry.code === code);
+    if (level === "department" && item) chooseTown(item);
+  };
+  /** The visitor zoomed out of the level: one level up, the camera staying where they put it. */
+  const leaveLevel = () => {
+    if (level === "department") toRegion();
+    else if (level !== "region") toDepartment(true);
+  };
+  /** A step of the trail was chosen. */
+  const goLevel = (target: Level) => {
+    if (target === "region") toRegion();
+    else if (target === "department") toDepartment();
+    else if (target === "town") toTown();
+  };
+  const recentre = () => {
+    if (level === "region") setFrame(regionFrame());
+    else if (level === "department" && department) setFrame(departmentFrame(department));
+    else if (town) {
+      dropSheet();
+      setFrame(townFrame(town));
     }
-    if (distanceKm(view, centre) < 2.5) return;
-    const commune = await fetchCommune(`lat=${view.lat.toFixed(2)}&lng=${view.lng.toFixed(2)}`).catch(() => null);
-    if (commune) setCentre({ name: commune.name, lat: commune.lat, lng: commune.lng });
   };
 
-  const weather = useTownWeather(town ?? centre);
-  const me = useMemo(() => (origin?.isMe ? { lat: origin.lat, lng: origin.lng } : null), [origin]);
-  const boundary = useMemo(() => (town?.geometry ? { code: town.code, geometry: town.geometry, credit: x.outlineCredit } : null), [town, x]);
+  // ---- the trail: Île-de-France › 94 › Créteil › Salles de sport
+  const crumbs: { key: Level; label: string; title: string }[] = [{ key: "region", label: v.region, title: v.region }];
+  const townDepartment = department ?? (town ? (departmentByCode.get(departmentOf(town.code) ?? "") ?? null) : null);
+  if (townDepartment && townDepartment.towns > 1)
+    crumbs.push({ key: "department", label: desktop ? `${townDepartment.code} · ${townDepartment.name}` : townDepartment.code, title: townDepartment.name });
+  if (town) crumbs.push({ key: "town", label: town.name, title: town.name });
+  if (town && filter) crumbs.push({ key: "category", label: x.filters[filter], title: x.filters[filter] });
+  const back = crumbs.length > 1 ? crumbs[crumbs.length - 2]! : null;
 
-  // room taken by the controls on top and by the list or the sheet below (on desktop the sheet is a panel on the left)
-  const padding = desktop ? { top: 90, bottom: sheet ? 0 : town ? 80 : hintSeen ? 20 : 60, left: sheet ? 400 : 0, right: town ? 0 : 40 } : { top: 104, bottom: sheet ? 210 : town ? (inTown.length === 0 && onlineShops.length ? 150 : 108) : hintSeen ? 30 : 76, left: town ? -20 : 12, right: town ? -20 : 12 };
+  // ---- the list of towns of the département
+  const townList = useMemo(() => {
+    if (!loadedTowns) return [];
+    const query = fold(townQuery.trim());
+    const withCount = loadedTowns.map((item) => ({ item, count: placesByTown.get(item.code) ?? 0 }));
+    if (query) {
+      const starts = withCount.filter(({ item }) => fold(item.name).startsWith(query));
+      const contains = withCount.filter(({ item }) => !fold(item.name).startsWith(query) && fold(item.name).includes(query));
+      return [...starts, ...contains].slice(0, TOWN_LIST);
+    }
+    // towns with listed places first, then the largest
+    return withCount.sort((a, b) => b.count - a.count || b.item.population - a.item.population).slice(0, TOWN_LIST);
+  }, [loadedTowns, townQuery, placesByTown]);
+
+  const weatherTarget = useMemo(() => {
+    if (town) return town;
+    if (department) return { name: department.name, lat: department.lat, lng: department.lng };
+    return { name: "Paris", lat: 48.8566, lng: 2.3522 };
+  }, [town, department]);
+  const weather = useTownWeather(weatherTarget);
+  const me = useMemo(() => (origin?.isMe ? { lat: origin.lat, lng: origin.lng } : null), [origin]);
   const sportName = (slug: string) => {
     const found = sports.find((item) => item.slug === slug);
     return found ? localizedName(found, locale) : slug;
   };
-  const shown = town ? inTown : matching;
   const demoPartners = shown.some((place) => place.partner && place.isDemo);
+
+  // room taken by the controls on top and by the list or the sheet below (on desktop the sheet is a panel on the left)
+  const topRoom = town ? 150 : 100;
+  const bottomRoom = activePlace ? 0 : level === "category" ? (shown.length ? 120 : 90) : level === "department" ? 150 : level === "region" ? 40 : 70;
+  const padding = desktop
+    ? { top: topRoom - 60, bottom: bottomRoom, left: activePlace ? 400 : 0, right: 40 }
+    : { top: topRoom + 10, bottom: activePlace ? 210 : bottomRoom + 30, left: town ? -20 : -45, right: town ? -20 : -45 };
 
   return (
     <div
       className="relative h-[calc(100dvh-64px-60px-env(safe-area-inset-bottom))] overflow-hidden bg-sand md:h-[calc(100dvh-72px)]"
       data-testid="explore"
-      data-level={activePlace ? "place" : town ? "town" : "towns"}
-      data-sheet={sheet ? snap : "closed"}
+      data-level={activePlace ? "place" : level}
+      data-sheet={activePlace ? snap : "closed"}
     >
       <div className="absolute inset-0">
         <MapView
-          center={initial.town ?? initial.place}
-          zoom={11.2}
+          center={initial.town ?? department ?? { lat: 48.709, lng: 2.504 }}
+          zoom={8.6}
           minZoom={5}
           markers={markers}
+          cluster={false}
           activeId={activeId}
           onSelect={onSelect}
           me={me}
           focus={focus}
           pitched={pitched}
           frame={frame}
-          onLeaveFrame={town ? leaveTown : undefined}
+          onLeaveFrame={level === "region" ? undefined : leaveLevel}
           boundary={boundary}
-          hideTownLabels={!town}
-          onRest={onRest}
+          areas={areas}
+          onAreaSelect={onAreaSelect}
+          hideTownLabels={level === "region" || level === "department"}
           controls={false}
           apiRef={apiRef}
           padding={padding}
@@ -429,7 +531,7 @@ export function ExploreMap({ places, towns, sports, initial }: Props) {
       </div>
       {weather && effectsOn && !calm ? <WeatherEffects weather={weather.weather} /> : null}
 
-      {/* ------------------------------------------------ top: where, and what to show */}
+      {/* ------------------------------------------------ top: search a town, where we are, what to show */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[24] space-y-2 px-3 pt-3 md:px-5 md:pt-4">
         <div className="pointer-events-auto flex items-center gap-2 md:max-w-[400px]">
           <CityCombobox value={town} onChange={(next) => goTo({ name: next.name, lat: next.lat, lng: next.lng, isMe: next.isMe })} className="min-w-0 flex-1" />
@@ -446,34 +548,54 @@ export function ExploreMap({ places, towns, sports, initial }: Props) {
           </button>
         </div>
 
-        <div ref={filtersRef} className="no-scrollbar pointer-events-auto relative -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 md:-mx-5 md:w-fit md:max-w-[100vw] md:px-5" role="group" aria-label={x.filtersLabel}>
-          {MAP_FILTERS.map((key) => (
-            <Chip key={key} active={filter === key} onClick={() => pickFilter(key)} data-testid={`map-filter-${key}`}>
-              <FilterIcon filter={key} />
-              {x.filters[key]}
-            </Chip>
-          ))}
-        </div>
+        <nav aria-label={v.trail} className="pointer-events-auto flex max-w-[calc(100%-64px)] items-center gap-1.5 md:max-w-[640px]" data-testid="explore-trail">
+          {back ? (
+            <button type="button" onClick={() => goLevel(back.key)} aria-label={v.backTo(back.title)} title={v.back} className="bu-float press inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-ink hover:border-ink" data-testid="explore-back">
+              <ArrowLeft size={17} aria-hidden />
+            </button>
+          ) : null}
+          <ol className="bu-float no-scrollbar flex h-10 min-w-0 items-center overflow-x-auto rounded-full px-1.5">
+            {crumbs.map((crumb, index) => {
+              const current = index === crumbs.length - 1;
+              const canGo = !current;
+              return (
+                <li key={crumb.key} className="flex shrink-0 items-center">
+                  {index > 0 ? <ChevronRight size={14} aria-hidden className="mx-0.5 shrink-0 text-faint" /> : null}
+                  {canGo ? (
+                    <button type="button" onClick={() => goLevel(crumb.key)} title={crumb.title} className="press inline-flex h-8 items-center rounded-full px-2.5 text-[13px] font-medium text-muted transition-colors hover:bg-sand2 hover:text-ink" data-testid={`crumb-${crumb.key}`}>
+                      {crumb.label}
+                    </button>
+                  ) : (
+                    <span aria-current="location" title={crumb.title} className="inline-flex h-8 items-center px-2.5 text-[13px] font-semibold text-ink" data-testid={`crumb-${crumb.key}`}>
+                      {crumb.label}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+            {opening ? (
+              <li className="flex shrink-0 items-center px-2">
+                <LoaderCircle size={15} className="animate-spin text-muted" aria-label={x.town.loading} />
+              </li>
+            ) : null}
+          </ol>
+        </nav>
 
-        {town || opening ? (
-          <button
-            type="button"
-            key={opening ?? town?.code}
-            onClick={seeTowns}
-            aria-label={opening ? x.town.loading : x.town.back}
-            title={opening ? x.town.loading : x.town.back}
-            className="bu-float press animate-fade-up pointer-events-auto inline-flex h-11 max-w-[calc(100%-216px)] items-center gap-2 rounded-full pl-2.5 pr-3.5 text-left text-ink hover:border-ink md:max-w-[400px]"
-            data-testid="town-chip"
-          >
-            {opening ? <LoaderCircle size={17} className="shrink-0 animate-spin text-muted" aria-hidden /> : <ArrowLeft size={17} aria-hidden className="shrink-0 text-muted" />}
-            <span className="line-clamp-2 text-[12px] font-semibold leading-[1.15] md:text-[14px]">{opening ?? town?.name}</span>
-            {town && !opening ? <span className="stat shrink-0 text-[15px] text-volt">{inTown.length}</span> : null}
-          </button>
+        {town ? (
+          <div className="no-scrollbar animate-fade-up pointer-events-auto relative -mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-0.5 md:-mx-5 md:w-fit md:max-w-[100vw] md:px-5" role="group" aria-label={x.filtersLabel}>
+            {filters.map((key) => (
+              <Chip key={key} active={filter === key} onClick={() => pickFilter(key)} data-testid={`map-filter-${key}`}>
+                <FilterIcon filter={key} />
+                {x.filters[key]}
+                <span className="tabular text-[12px] opacity-60">{byCategory[key]}</span>
+              </Chip>
+            ))}
+          </div>
         ) : null}
       </div>
 
       {/* ------------------------------------------------ right: the weather, then the camera */}
-      <div className="pointer-events-none absolute right-3 top-[118px] z-20 flex flex-col items-end gap-2 md:right-5 md:top-3">
+      <div className={clsx("pointer-events-none absolute right-3 z-20 flex flex-col items-end gap-2 md:right-5 md:top-3", town ? "top-[168px]" : "top-[116px]")}>
         {weather ? <WeatherBadge current={weather} effects={calm ? null : { on: effectsOn, toggle: () => setEffectsOn(!effectsOn) }} className="pointer-events-auto" /> : null}
         {pitched ? (
           <button type="button" onClick={() => setPitched(false)} aria-label={x.controls.view2d} title={x.controls.view2d} className="press animate-pop pointer-events-auto inline-flex h-11 min-w-11 items-center justify-center rounded-2xl bg-volt px-3 text-[14px] font-extrabold text-black" data-testid="map-2d">
@@ -484,7 +606,7 @@ export function ExploreMap({ places, towns, sports, initial }: Props) {
             {x.controls.short3d}
           </button>
         ) : null}
-        <button type="button" onClick={seeTowns} aria-label={x.controls.fit} title={x.controls.fit} className={clsx(controlClass, "pointer-events-auto")} data-testid="map-fit">
+        <button type="button" onClick={recentre} aria-label={x.controls.fit} title={x.controls.fit} className={clsx(controlClass, "pointer-events-auto")} data-testid="map-fit">
           <Maximize2 size={17} aria-hidden />
         </button>
         <div className="bu-float pointer-events-auto hidden flex-col overflow-hidden rounded-2xl md:flex">
@@ -498,112 +620,160 @@ export function ExploreMap({ places, towns, sports, initial }: Props) {
         </div>
       </div>
 
-      {/* ------------------------------------------------ bottom: what is here (steps aside for the sheet) */}
+      {/* ------------------------------------------------ bottom: what to choose at this level (steps aside for the sheet) */}
       <div
-        className={clsx("pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-9 transition-[opacity,transform] duration-300 ease-out-soft", sheet && "translate-y-3 opacity-0")}
-        inert={Boolean(sheet)}
+        className={clsx("pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-9 transition-[opacity,transform] duration-300 ease-out-soft", activePlace && "translate-y-3 opacity-0")}
+        inert={Boolean(activePlace)}
       >
-        {!town && !hintSeen && townCounts.length ? (
-          <div className="bu-float animate-fade-up pointer-events-auto mx-3 mb-2 inline-flex items-center gap-3 rounded-full py-1 pl-4 pr-1 text-[13.5px] text-ink2 md:mx-5" data-testid="map-hint">
-            {x.hint.text}
-            <button type="button" onClick={() => setHintSeen(true)} className="press inline-flex h-9 items-center rounded-full bg-sand2 px-3.5 text-[13px] font-semibold text-ink">
-              {x.hint.ok}
-            </button>
+        {level === "region" ? (
+          <div key="region" className="animate-fade-up">
+            <p className="bu-float pointer-events-auto mx-3 mb-2 inline-flex h-9 items-center rounded-full px-3.5 text-[13px] font-medium text-ink2 md:mx-5" aria-live="polite" data-testid="explore-prompt">
+              {v.chooseDepartment}
+            </p>
+            <div className="no-scrollbar pointer-events-auto flex w-full max-w-fit gap-2 overflow-x-auto px-3 pb-1 md:px-5" role="group" aria-label={v.departmentsLabel} data-testid="department-list">
+              {departments.map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => chooseDepartment(item.code)}
+                  className="bu-float press inline-flex h-11 shrink-0 items-center gap-2 rounded-full pl-1.5 pr-4 text-[13.5px] font-medium text-ink2 hover:border-ink hover:text-ink"
+                  data-testid={`department-${item.code}`}
+                >
+                  <span className="stat flex h-8 min-w-8 items-center justify-center rounded-full bg-sand2 px-1.5 text-[13px] text-ink">{item.code}</span>
+                  {item.name}
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
 
-        {shown.length === 0 ? (
-          <div className="bu-float animate-fade-up pointer-events-auto mx-3 flex max-w-[460px] items-center gap-3 rounded-[22px] p-3.5 md:mx-5" data-testid="map-empty">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink">
-              <SearchX size={19} aria-hidden />
-            </span>
-            <p className="min-w-0 flex-1 text-[14px] leading-snug text-ink2" aria-live="polite">
-              {town ? x.town.empty[filter](town.name) : x.empty}
-            </p>
-            {town ? (
-              <button type="button" onClick={seeTowns} className="press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-line2 px-3.5 text-[13px] font-semibold text-ink hover:border-ink">
-                <MapPinned size={15} aria-hidden />
-                {x.town.see}
-              </button>
-            ) : null}
+        {level === "department" && department ? (
+          <div key={`dep-${department.code}`} className="animate-fade-up pointer-events-auto mx-3 max-w-[560px] md:mx-5">
+            <div className="bu-float rounded-[24px] p-3">
+              <p className="px-1 text-[13px] font-medium text-ink2" aria-live="polite" data-testid="explore-prompt">
+                {v.chooseTown(department.name)}
+              </p>
+              {townsFailed ? (
+                <div className="mt-2 flex items-center gap-3 px-1">
+                  <p className="min-w-0 flex-1 text-[13px] text-muted">{v.townsMissing}</p>
+                  <button type="button" onClick={retryTowns} className="press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-line2 px-3 text-[13px] font-semibold text-ink hover:border-ink">
+                    <RotateCw size={14} aria-hidden />
+                    {v.retry}
+                  </button>
+                </div>
+              ) : !loadedTowns ? (
+                <p className="mt-2 flex items-center gap-2 px-1 text-[13px] text-muted">
+                  <LoaderCircle size={15} className="animate-spin" aria-hidden />
+                  {v.townsLoading}
+                </p>
+              ) : (
+                <>
+                  <label className="mt-2.5 flex h-11 items-center gap-2 rounded-full bg-sand2 px-3.5">
+                    <Search size={16} aria-hidden className="shrink-0 text-muted" />
+                    <span className="sr-only">{v.townFilter}</span>
+                    <input
+                      type="search"
+                      value={townQuery}
+                      onChange={(event) => setTownQuery(event.target.value)}
+                      placeholder={v.townFilterPlaceholder}
+                      autoComplete="off"
+                      enterKeyHint="search"
+                      className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-faint"
+                      data-testid="town-filter"
+                    />
+                  </label>
+                  {townList.length === 0 ? (
+                    <p className="mt-2.5 px-1 text-[13px] text-muted">{v.noTown}</p>
+                  ) : (
+                    <ul className="no-scrollbar -mx-3 mt-2.5 flex gap-2 overflow-x-auto px-3 pb-0.5" aria-label={townQuery ? v.allTowns : v.townsWithPlaces} data-testid="town-list">
+                      {townList.map(({ item, count }) => (
+                        <li key={item.code} className="shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => chooseTown(item)}
+                            className="press inline-flex h-10 items-center gap-2 rounded-full border border-line2 px-3.5 text-[13.5px] font-medium text-ink hover:border-ink"
+                            data-testid="town-option"
+                            data-town={item.name}
+                          >
+                            {item.name}
+                            {count ? <span className="text-[12px] text-volt">{v.placesIn(count)}</span> : null}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
           </div>
-        ) : (
-          <div className="mx-3 flex items-center md:mx-5">
-            <p className="bu-float pointer-events-auto inline-flex h-9 min-w-0 items-center gap-2 rounded-full px-3.5 text-[12.5px] text-muted" aria-live="polite" data-testid="explore-count">
-              <span className="truncate">
-                <span className="font-semibold text-ink">{x.places[filter](shown.length)}</span>
-                {town ? null : ` · ${x.towns(townCounts.length)}`}
-              </span>
-              {demoPartners ? (
-                <span className="inline-flex shrink-0" title={x.discover.demoPartners}>
-                  <DemoBadge label={t.common.demo} />
-                </span>
-              ) : null}
-            </p>
-          </div>
-        )}
+        ) : null}
 
-        {town && (inTown.length || onlineShops.length) ? (
-          <div className="no-scrollbar pointer-events-auto mt-2 flex w-full max-w-fit snap-x scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-1 md:scroll-px-5 md:px-5" role="group" aria-label={x.town.list(town.name)} data-testid="explore-rail">
-            {inTown.map((place) => (
-              <RailCard
-                key={place.id}
-                onClick={() => choosePlace(place.id)}
-                partner={place.partner}
-                visual={
-                  place.partner ? (
-                    <Tile letters={monogram(place.name, place.brandInitials)} />
-                  ) : (
-                    <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-sand2 text-ink3">
-                      <PlaceIcon category={place.category} size={22} />
+        {level === "town" && town ? (
+          <p key={`town-${town.code}`} className="bu-float animate-fade-up pointer-events-auto mx-3 inline-flex min-h-10 items-center rounded-full px-4 py-2 text-[13.5px] font-medium text-ink2 md:mx-5" aria-live="polite" data-testid="explore-prompt">
+            {v.chooseCategory(town.name)}
+          </p>
+        ) : null}
+
+        {level === "category" && town && filter ? (
+          shown.length === 0 ? (
+            <div key={`empty-${filter}`} className="bu-float animate-fade-up pointer-events-auto mx-3 flex max-w-[460px] items-center gap-3 rounded-[22px] p-3.5 md:mx-5" data-testid="map-empty">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand2 text-ink">
+                <SearchX size={19} aria-hidden />
+              </span>
+              <p className="min-w-0 flex-1 text-[14px] leading-snug text-ink2" aria-live="polite">
+                {x.town.empty[filter](town.name)} <span className="text-muted">{v.categoryEmptyHint}</span>
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="mx-3 flex items-center md:mx-5">
+                <p className="bu-float pointer-events-auto inline-flex h-9 min-w-0 items-center gap-2 rounded-full px-3.5 text-[12.5px] text-muted" aria-live="polite" data-testid="explore-count">
+                  <span className="truncate font-semibold text-ink">{x.places[filter](shown.length)}</span>
+                  {demoPartners ? (
+                    <span className="inline-flex shrink-0" title={x.discover.demoPartners}>
+                      <DemoBadge label={t.common.demo} />
                     </span>
-                  )
-                }
-                eyebrow={t.common.venueCategories[place.category]}
-                demo={place.partner && place.isDemo ? t.common.demo : null}
-                name={place.name}
-                detail={
-                  place.partner && place.partnerOffer ? (
-                    <OfferLine offer={place.partnerOffer} />
-                  ) : (
-                    [place.address ?? place.city, place.distanceKm != null ? formatDistance(place.distanceKm, locale) : null].filter(Boolean).join(" · ")
-                  )
-                }
-              />
-            ))}
-            {onlineShops.map((shop) => (
-              <RailCard
-                key={shop.id}
-                onClick={() => chooseOnline(shop.id)}
-                partner
-                visual={
-                  <span className="relative">
-                    <Tile letters={shop.initials} />
-                    <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-base text-ink ring-[1.5px] ring-volt">
-                      <Globe size={11} aria-hidden />
-                    </span>
-                  </span>
-                }
-                eyebrow={x.kind.online}
-                demo={t.common.demo}
-                name={shop.name}
-                detail={<OfferLine offer={shop.offer[locale]} />}
-              />
-            ))}
-          </div>
+                  ) : null}
+                </p>
+              </div>
+              <div className="no-scrollbar pointer-events-auto mt-2 flex w-full max-w-fit snap-x scroll-px-3 gap-2.5 overflow-x-auto px-3 pb-1 md:scroll-px-5 md:px-5" role="group" aria-label={x.town.list(town.name)} data-testid="explore-rail">
+                {shown.map((place) => (
+                  <RailCard
+                    key={place.id}
+                    onClick={() => choosePlace(place.id)}
+                    partner={place.partner}
+                    visual={
+                      place.partner ? (
+                        <Tile letters={monogram(place.name, place.brandInitials)} />
+                      ) : (
+                        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[16px] bg-sand2 text-ink3">
+                          <PlaceIcon category={place.category} size={22} />
+                        </span>
+                      )
+                    }
+                    eyebrow={t.common.venueCategories[place.category]}
+                    demo={place.partner && place.isDemo ? t.common.demo : null}
+                    name={place.name}
+                    detail={[place.address ?? place.city, place.distanceKm != null ? formatDistance(place.distanceKm, locale) : null].filter(Boolean).join(" · ")}
+                  />
+                ))}
+              </div>
+            </>
+          )
         ) : null}
       </div>
 
       {/* ------------------------------------------------ the sheet of the selected place */}
       {sheetItem ? (
         <MapSheet
-          item={sheetItem}
-          open={Boolean(sheet)}
+          item={{ type: "place", place: sheetItem }}
+          open={Boolean(activePlace)}
           onClose={closeSheet}
           onExited={() => setClosing(null)}
           onSnap={setSnap}
           from={origin ? { me: Boolean(origin.isMe), name: origin.name } : null}
           sportName={sportName}
+          resumeReview={initial.review && sheetItem.id === initial.activeId}
         />
       ) : null}
     </div>

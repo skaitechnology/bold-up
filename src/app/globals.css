@@ -1534,3 +1534,50 @@ html[data-splash="seen"] .bu-splash {
     scroll-behavior: auto !important;
   }
 }
+
+/* -- area: a département number, written where the département is (Explorer, first level) */
+.bu-area {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1.5px var(--color-line2), 0 0 0 3px color-mix(in srgb, var(--color-base) 55%, transparent);
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  animation: bu-pin-in 420ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 40ms);
+  transition: transform 220ms var(--ease-spring), background-color 160ms, color 160ms, box-shadow 160ms;
+  -webkit-tap-highlight-color: transparent;
+}
+.bu-area:hover,
+.bu-area:focus-visible {
+  background: var(--color-volt);
+  color: var(--color-black);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-base) 55%, transparent);
+  transform: scale(1.08);
+}
+.bu-area:active {
+  transform: scale(0.94);
+}
+@media (max-width: 767px) {
+  .bu-area {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 6px;
+    font-size: 13.5px;
+  }
+}
+.bu-area:focus-visible {
+  outline-offset: 4px;
+}

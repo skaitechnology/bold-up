@@ -54,7 +54,7 @@ export const account = dict(
       sideTitleCustomer: "Le bon coach, près de chez vous.",
       sideTextCustomer: "Des professionnels vérifiés, des tarifs clairs, une demande de séance en quelques clics.",
       becomeTitle: "Passer en compte coach",
-      becomeText: "Votre compte sera transformé en espace coach. Vous pourrez créer votre profil professionnel et le soumettre pour validation. Vos réservations existantes sont conservées.",
+      becomeText: "Votre compte client deviendra un compte coach : à chaque connexion, vous arriverez dans BoldUP Pro. Vous pourrez créer votre profil professionnel et le soumettre pour validation. Vos réservations existantes sont conservées. Pour garder un compte client à part, créez plutôt un compte coach avec une autre adresse e-mail.",
       becomeCta: "Créer mon espace coach",
     },
     bookings: {
@@ -188,7 +188,7 @@ export const account = dict(
       sideTitleCustomer: "The right coach, close to home.",
       sideTextCustomer: "Verified professionals, clear prices, and a session request in a few clicks.",
       becomeTitle: "Switch to a coach account",
-      becomeText: "Your account will become a coach area. You'll be able to create your professional profile and submit it for approval. Your existing bookings are kept.",
+      becomeText: "Your customer account will become a coach account: every time you sign in, you'll land in BoldUP Pro. You'll be able to create your professional profile and submit it for approval. Your existing bookings are kept. To keep a separate customer account, create a coach account with another e-mail address instead.",
       becomeCta: "Create my coach area",
     },
     bookings: {

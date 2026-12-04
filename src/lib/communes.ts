@@ -21,6 +21,20 @@ export type TownRef = {
 
 export type Commune = TownRef & { geometry: CommuneGeometry };
 
+/** A département of Île-de-France: its outline, and where its number is written. */
+export type Department = TownRef & { towns: number; geometry: CommuneGeometry };
+/** A commune as listed in its département's file (public/geo/idf/<code>.json). */
+export type DepartmentTown = Commune & { population: number };
+
+/**
+ * The places of a commune known by its INSEE code: those the server filed under it, plus those
+ * filed only by the name of their town that stand inside its outline.
+ */
+export function placesOfCommune<T extends LatLng & { townCode: string }>(places: readonly T[], town: { code: string; geometry?: CommuneGeometry | null }): T[] {
+  const { geometry } = town;
+  return places.filter((place) => place.townCode === town.code || (geometry != null && place.townCode.startsWith("nom:") && isInside(geometry, place)));
+}
+
 const polygonsOf = (geometry: CommuneGeometry): Ring[][] => (geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates);
 
 function inRing(ring: Ring, lat: number, lng: number): boolean {

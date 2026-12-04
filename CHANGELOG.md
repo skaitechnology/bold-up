@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.5.0 — Client changes of 4 December 2026
+
+### Changed
+- Explorer (was « Carte ») in four levels: Île-de-France with the eight départements (numbers where they are, nothing else), a département and its towns (on the map or in a searchable list), a town and its categories (no place shown yet), a category and only its places. A trail (Île-de-France › 94 › Créteil › Salles de sport) and a back button reach every level without reloading; zooming out goes up one level. Paris opens its town directly. A searched town or a link to a place opens the right level. Partners are no longer a category; « Autres lieux » gathers schools and other places.
+- Navigation: « Explorer » everywhere, « Événements » out of the main bar (the page stays, reached from the home page), « ? — Bientôt » becomes « Nouveautés » (« Nouvelle mise à jour en cours »), no BoldUP Pro button at the top nor in the account menu (kept in the footer and the account page), no extra « Connexion » button on phones.
+- Home: the « Coachs vérifiés par notre équipe » badge and the BoldUP Pro block are gone.
+- Footer: no « Explorer » column, no launch line, no « Connexion »; new presentation text; « Coachs vérifiés » in « Informations ».
+- Search: every discipline category open at once, two columns on wide screens; no « Tout … » buttons and no « Tout » kind chip (tapping the lit kind shows everything again).
+- Events: no « Tous », « Toutes les dates », « Partout » chips (tapping a lit filter clears it); smaller header without the repeated « next event » card.
+- Street workout spots in Explorer: average, count and the two latest reviews in the sheet, with « Donner un avis »; a visitor is asked to sign in and comes back to the spot with the form open.
+
+### Fixed
+- A customer account could be turned into a coach account without meaning to: the prominent « Vous êtes coach ? BoldUP Pro » button led to a one-click conversion, and « Continuer avec Google » from the coach sign-up screen converted an existing customer account silently. Such an account lands in BoldUP Pro at every sign-in. Google sign-in now converts only an account it has just created; an existing customer is sent to the explicit « Devenir coach » page, which now says what the change means. Existing accounts are untouched.
+
+### Data
+- `src/lib/geo/idf-departments.json` and `public/geo/idf/<code>.json`: outlines of the eight départements and their 1,268 communes (IGN Admin Express via geo.api.gouv.fr and france-geojson, Licence Ouverte 2.0), built by `scripts/geo-idf.ts`. No database migration.
+
 ## 0.4.0 — Feedback of 2 December 2026
 
 ### Added

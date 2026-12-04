@@ -488,7 +488,7 @@ function PartnersPanel({ partners }: { partners: ProfilePartner[] }) {
           ))}
         </ul>
       )}
-      <Link href={mapHref({ partners: true })} className={buttonClass({ variant: "secondary" })}>
+      <Link href={mapHref()} className={buttonClass({ variant: "secondary" })}>
         {r.map}
         <ArrowRight size={17} aria-hidden />
       </Link>

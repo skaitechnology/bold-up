@@ -3,7 +3,7 @@ import { centroid, clusterPoints, composition, nodeId, planTransitions, spread, 
 import { buildMarkers, coachMarker, placeMarker, type MapCoach, type MapPlace } from "@/components/map/markers";
 import { expandProgress, FLICK_VELOCITY, measureSnaps, releaseVelocity, resolveSnap, rubberBand, snapHeight } from "@/components/map/sheet-snap";
 import { demoCodeMatrix, demoOfferCode, ONLINE_SHOPS } from "@/lib/demo/partners";
-import { directionsHref, FILTER_PARAM, MAP_FILTERS, mapHref, matchesFilter, monogram, offerFlag, parseFilter, placeLayer } from "@/lib/explore";
+import { departmentOf, directionsHref, FILTER_PARAM, MAP_FILTERS, mapHref, matchesFilter, monogram, offerFlag, parseFilter, placeLayer } from "@/lib/explore";
 import { getDictionary } from "@/lib/i18n";
 
 // ---------------------------------------------------------------- clustering
@@ -188,20 +188,21 @@ describe("bottom sheet snap points", () => {
 // ---------------------------------------------------------------- vocabulary, partners, rail
 
 describe("map vocabulary", () => {
-  it("offers the five filters of the brief, in order, partners by default", () => {
-    expect([...MAP_FILTERS]).toEqual(["partners", "venues", "clubs", "spots", "shops"]);
+  it("offers the categories of Explorer, in order, without partners", () => {
+    expect([...MAP_FILTERS]).toEqual(["venues", "clubs", "spots", "shops", "others"]);
     for (const filter of MAP_FILTERS) expect(parseFilter(FILTER_PARAM[filter])).toBe(filter);
-    expect(parseFilter(undefined)).toBe("partners");
-    // older links to what the map no longer shows
-    expect(parseFilter("coachs")).toBe("partners");
-    expect(parseFilter("evenements")).toBe("partners");
+    expect(parseFilter(undefined)).toBeNull();
+    // older links to what Explorer no longer shows open no category
+    expect(parseFilter("partenaires")).toBeNull();
+    expect(parseFilter("coachs")).toBeNull();
+    expect(parseFilter("evenements")).toBeNull();
   });
 
-  it("filters places", () => {
-    expect(matchesFilter({ category: "shop", partner: true }, "partners")).toBe(true);
-    expect(matchesFilter({ category: "shop", partner: false }, "partners")).toBe(false);
-    expect(matchesFilter({ category: "school", partner: true }, "venues")).toBe(true);
-    expect(matchesFilter({ category: "club", partner: true }, "venues")).toBe(false);
+  it("filters places by category, partners included in theirs", () => {
+    expect(matchesFilter({ category: "shop" }, "shops")).toBe(true);
+    expect(matchesFilter({ category: "studio" }, "venues")).toBe(true);
+    expect(matchesFilter({ category: "school" }, "others")).toBe(true);
+    expect(matchesFilter({ category: "club" }, "venues")).toBe(false);
   });
 
   it("builds links to the map", () => {
@@ -209,14 +210,23 @@ describe("map vocabulary", () => {
     expect(mapHref({ layer: "spots" })).toBe("/carte?couche=street-workout");
     expect(mapHref({ layer: "coaches", sport: "boxe" })).toBe("/carte");
     expect(mapHref({ layer: "events" })).toBe("/carte");
-    expect(mapHref({ layer: "all", partners: true, id: "abc" })).toBe("/carte?id=abc");
+    expect(mapHref({ layer: "all", id: "abc" })).toBe("/carte?id=abc");
   });
 
   it("sorts each place category into its layer", () => {
     expect(placeLayer("club")).toBe("clubs");
     expect(placeLayer("street_workout")).toBe("spots");
     expect(placeLayer("shop")).toBe("shops");
-    for (const category of ["gym", "studio", "school", "other"]) expect(placeLayer(category)).toBe("venues");
+    for (const category of ["gym", "studio"]) expect(placeLayer(category)).toBe("venues");
+    for (const category of ["school", "other"]) expect(placeLayer(category)).toBe("others");
+  });
+
+  it("knows the eight départements of Île-de-France", () => {
+    expect(departmentOf("94028")).toBe("94");
+    expect(departmentOf("75056")).toBe("75");
+    expect(departmentOf("69123")).toBeNull();
+    expect(departmentOf("nom:créteil")).toBeNull();
+    expect(departmentOf(null)).toBeNull();
   });
 
   it("has every string in both languages", () => {
@@ -228,7 +238,7 @@ describe("map vocabulary", () => {
       expect(fr.places[filter](1)).toMatch(/^1 /);
       expect(en.town.empty[filter]("Bagneux")).toContain("Bagneux");
     }
-    expect(MAP_FILTERS.map((filter) => fr.filters[filter])).toEqual(["Partenaires", "Salles de sport", "Clubs", "Street Workout", "Boutiques"]);
+    expect(MAP_FILTERS.map((filter) => fr.filters[filter])).toEqual(["Salles de sport", "Clubs", "Street Workout", "Boutiques", "Autres lieux"]);
     expect(fr.sheet.viewPlace).toBe("Voir la fiche");
   });
 
