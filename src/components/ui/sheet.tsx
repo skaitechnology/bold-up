@@ -49,6 +49,8 @@ export function Sheet({
   const drag = useRef<{ startY: number; startTime: number; pointerId: number } | null>(null);
   if (open && !present) setPresent(true);
   const openRef = useRef(open);
+  /** The dialog is being closed by this component (not by the person): its "close" event must not close the sheet. */
+  const closingItself = useRef(false);
   useEffect(() => {
     openRef.current = open;
   }, [open]);
@@ -84,8 +86,12 @@ export function Sheet({
     }, EXIT_MS);
     return () => {
       window.clearTimeout(timer);
-      // reopened before the exit finished: back to a clean, closed dialog for showModal()
-      if (dialog.open) dialog.close();
+      // reopened before the exit finished: back to a clean, closed dialog for showModal(). The
+      // "close" event of that layer arrives after the sheet is open again: it is ignored.
+      if (dialog.open) {
+        closingItself.current = true;
+        dialog.close();
+      }
       dialog.removeAttribute("inert");
     };
   }, [open]);
@@ -129,6 +135,10 @@ export function Sheet({
       className="bu-dialog backdrop:!bg-transparent"
       aria-labelledby={titleId}
       onClose={() => {
+        if (closingItself.current) {
+          closingItself.current = false;
+          return;
+        }
         if (openRef.current) onClose();
       }}
       onCancel={(event) => {

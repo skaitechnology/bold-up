@@ -13,6 +13,7 @@
 
 ### Fixed
 - A customer account could be turned into a coach account without meaning to: the prominent « Vous êtes coach ? BoldUP Pro » button led to a one-click conversion, and « Continuer avec Google » from the coach sign-up screen converted an existing customer account silently. Such an account lands in BoldUP Pro at every sign-in. Google sign-in now converts only an account it has just created; an existing customer is sent to the explicit « Devenir coach » page, which now says what the change means. Existing accounts are untouched.
+- A sheet (the search filters, for one) reopened right after being closed closed itself again: the "close" event of its exit layer is now ignored.
 
 ### Data
 - `src/lib/geo/idf-departments.json` and `public/geo/idf/<code>.json`: outlines of the eight départements and their 1,268 communes (IGN Admin Express via geo.api.gouv.fr and france-geojson, Licence Ouverte 2.0), built by `scripts/geo-idf.ts`. No database migration.

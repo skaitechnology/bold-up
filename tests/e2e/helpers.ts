@@ -43,7 +43,16 @@ export function demoPassword(role: "coach" | "customer" | "admin" | "pending"): 
   return password;
 }
 
+/**
+ * The sign-in form allows 20 attempts per address and 10 minutes; the whole suite signs in more
+ * often than that from one machine. Local database only (`serviceClient` refuses anything else).
+ */
+export async function resetLoginLimit() {
+  await serviceClient().from("rate_limits").delete().like("key", "login:%");
+}
+
 export async function signIn(page: Page, email: string, password: string) {
+  await resetLoginLimit();
   await page.goto("/connexion");
   await page.locator('input[name="email"]').fill(email);
   await page.locator('input[name="password"]').fill(password);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { demoPassword, signIn } from "./helpers";
+import { demoPassword, resetLoginLimit, signIn } from "./helpers";
 
 /**
  * V2 — what the client asked for after the first demo: the live map, the home search,
@@ -160,6 +160,7 @@ test("Explorer — a street workout spot shows its reviews and « Donner un avis
   await reviews.getByTestId("sheet-review-sign-in").click();
   await page.waitForURL(/\/connexion\?next=.*avis%3D1/);
   // after signing in, back on the spot with the form open
+  await resetLoginLimit();
   await page.locator('input[name="email"]').fill("camille@boldup.test");
   await page.locator('input[name="password"]').fill(demoPassword("customer"));
   await page.getByTestId("login-submit").click();
